@@ -10,6 +10,7 @@ import { buildReportHTML } from "./report.js";
 import { loadDemo } from "./demo.js";
 import { $, EX, CAMERA_JA, settings, saveSettings, feedback, toast, stamp } from "./core.js";
 import { uiArt, hasAsset, assetURL } from "./ui/art.js";
+import { Countdown } from "./countdown.js";
 
 const els = {
   root: $("capture"), video: $("video"), canvas: $("view"), intro: $("intro"), status: $("status"),
@@ -40,6 +41,8 @@ export const app = {
   st: null, alert: null, alertUntil: 0, lastUnit: null,
   result: null, recBlob: null, recName: "", fileName: "",
   demo: null, demoView: "",
+  countdown: null,       // Countdown between pressing "start" and the analysis (camera only)
+  gateSince: 0,          // since when the count is paused / locked (ms clock)
 };
 // what the overlay is filming: set by openCapture()
 const cap = { open: false, exercise: "", setNumber: 1, onStart: null, onSet: null, onClose: null, onSettings: null };
@@ -109,9 +112,9 @@ export function captureSettingsChanged() {
 }
 
 function setStatus(s) { els.status.textContent = s; }
-function setRecUI(on) {
+function setRecUI(on, counting = false) {
   els.btnRec.classList.toggle("on", on);
-  els.btnRec.setAttribute("aria-label", on ? "撮影停止" : "撮影開始");
+  els.btnRec.setAttribute("aria-label", counting ? "カウントダウンを中止" : on ? "撮影停止" : "撮影開始");
   els.recLabel.textContent = on ? "停止" : "開始";
   els.btnFlip.disabled = on;
   els.btnSettings.disabled = on;
@@ -168,6 +171,7 @@ function cancelLoop() {
 
 function stopSource() {
   cancelLoop();
+  cancelCountdown(true);
   lastInferAt = 0;
   lastVideoTime = -1;
   if (recCanvasStream) { stopStream(recCanvasStream); recCanvasStream = null; }
@@ -252,15 +256,84 @@ async function startDemo(view = "") {
 // ---------------------------------------------------------------------------
 // session
 // ---------------------------------------------------------------------------
+/** "Start" pressed. Camera: the optional countdown first (time to put the phone
+ *  down and walk into the rack - nothing is analysed or recorded meanwhile).
+ *  Video files and the demo start at once. */
 export async function startSession() {
-  if (!cap.open || !cap.exercise) return;
+  if (!cap.open || !cap.exercise || app.session || app.countdown) return;
   if (!app.source) { toast("先にカメラを起動してください"); return; }
-  const ex = getExercise(cap.exercise);
   feedback.unlock();
+  const sec = app.source === "camera" && settings.countdown ? settings.countdownSec : 0;
+  if (!(sec > 0)) return beginSession();
+  app.countdown = new Countdown(sec, performance.now());
+  setRecUI(true, true);
+  stepCountdown();
+  // its own clock: a stalled camera must not stall the countdown
+  countdownTimer = setInterval(stepCountdown, 50);
+  await wake.acquire();        // the screen must not sleep while the athlete walks to the bar
+}
+
+let countdownTimer = null;
+function clearCountdown() {
+  if (countdownTimer != null) { clearInterval(countdownTimer); countdownTimer = null; }
+  app.countdown = null;
+}
+
+/** "Stop" pressed during the countdown: nothing was started. */
+function cancelCountdown(silent = false) {
+  if (!app.countdown) return;
+  clearCountdown();
+  setRecUI(false);
+  wake.release();
+  if (!silent) toast("カウントダウンを中止しました");
+}
+
+/** A beep per second, then the set starts. */
+function stepCountdown() {
+  const c = app.countdown;
+  if (!c) return;
+  const s = c.step(performance.now());
+  if (s.tick) feedback.tick();
+  if (!s.go) return;
+  clearCountdown();
+  feedback.go();
+  beginSession(true).catch((e) => { console.error(e); setRecUI(false); toast(`撮影を開始できません: ${e.message}`, 4000); });
+}
+
+/** The number of the countdown over the camera picture. */
+function drawCountdown(W, H) {
+  const n = app.countdown?.shown;
+  if (!n) return;
+  const u = Math.min(W, H) / 22;
+  g.save();
+  g.fillStyle = "rgba(10,14,20,.42)";
+  g.fillRect(0, 0, W, H);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.lineWidth = u * 0.5;
+  g.strokeStyle = "rgba(0,0,0,.55)";
+  g.fillStyle = "#14b8a6";
+  g.font = `900 ${u * 9}px system-ui, sans-serif`;
+  g.strokeText(String(n), W / 2, H / 2);
+  g.fillText(String(n), W / 2, H / 2);
+  g.fillStyle = "#e2e8f0";
+  g.lineWidth = u * 0.14;
+  g.font = `800 ${u * 0.95}px system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif`;
+  g.strokeText("スタート位置へ — まもなく計測開始", W / 2, H / 2 + u * 6);
+  g.fillText("スタート位置へ — まもなく計測開始", W / 2, H / 2 + u * 6);
+  g.restore();
+}
+
+async function beginSession(counted = false) {
+  if (!cap.open || !cap.exercise || !app.source || app.session) return;
+  const ex = getExercise(cap.exercise);
+  // the camera position fixed by hand applies to real footage (the demo plays its own angle)
+  const view = app.source !== "demo" && settings.view !== "auto" ? settings.view : null;
   app.session = {
-    pipeline: new LivePipeline(ex, { heightCm: Number(settings.height) || null, setNumber: cap.setNumber }),
+    pipeline: new LivePipeline(ex, { heightCm: Number(settings.height) || null, setNumber: cap.setNumber, view }),
     t0: null, startedAt: performance.now(), ex,
   };
+  app.gateSince = 0;
   app.lastUnit = null; app.alert = null; app.result = null; app.recBlob = null;
   // recording
   if (settings.rec !== "off" && app.source !== "demo") {
@@ -279,7 +352,7 @@ export async function startSession() {
   try { await screen.orientation?.lock?.(screen.orientation.type); } catch (e) { /* not supported outside fullscreen */ }
   if (app.source === "file") { els.video.currentTime = 0; lastVideoTime = -1; await els.video.play(); }
   setRecUI(true);
-  feedback.count();
+  if (!counted) feedback.count();   // after a countdown the "go" tone has just played
   cap.onStart?.();
 }
 
@@ -304,7 +377,7 @@ export async function stopSession() {
   showReport(res);
 }
 
-els.btnRec.addEventListener("click", () => (app.session ? stopSession() : startSession()));
+els.btnRec.addEventListener("click", () => (app.session ? stopSession() : app.countdown ? cancelCountdown() : startSession()));
 
 // ---------------------------------------------------------------------------
 // live loop: only the newest frame is processed (no queue)
@@ -379,13 +452,20 @@ function render(det, time, W, H, mirror) {
   if (det) app.lastDetAt = now;
   if (app.alert && now > app.alertUntil) app.alert = null;
   const ex = s?.ex || (cap.exercise ? getExercise(cap.exercise) : null);
+  // "count paused" is shown at once for camera handling, after half a second
+  // for a hidden joint (single low-confidence frames are normal)
+  const note = (s && det && st?.gateNote) || "";
+  if (!note) app.gateSince = 0;
+  else if (!app.gateSince) app.gateSince = now;
+  const gateNote = note && (st.gate.locked || st.gate.camera || now - app.gateSince > 500) ? note : "";
   drawHUD(g, st, {
     W, H, mirror, xy, ghost: settings.ghost, exercise: ex, iso: ex?.mode === "isometric",
-    alert: app.alert, lastUnit: app.lastUnit, liveScore: st?.liveScore,
+    alert: app.alert, lastUnit: app.lastUnit, liveScore: st?.liveScore, gateNote,
     recording: !!s && settings.rec !== "off", elapsed: s ? (now - s.startedAt) / 1000 : 0,
   });
   // only complain after a short dropout (single missed detections are normal)
   if (!det && s && now - (app.lastDetAt || s.startedAt) > 700) drawNoPerson(W, H);
+  if (app.countdown) drawCountdown(W, H);
 }
 
 function drawNoPerson(W, H) {
@@ -543,5 +623,5 @@ export function warmCache() {
     reg.active?.postMessage({ type: "warm", urls: [location.href, ...urls] });
   }).catch(() => {});
 }
-window.addEventListener("pagehide", () => { if (app.session) stopSession(); });
+window.addEventListener("pagehide", () => { cancelCountdown(true); if (app.session) stopSession(); });
 export const captureOpen = () => cap.open;

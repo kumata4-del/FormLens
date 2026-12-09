@@ -2,6 +2,7 @@
 import { ctx, esc, EX, DEFAULTS, settings, loadSettings, saveSettings, sheet, toast, download, stamp } from "../core.js";
 import { TIMER_PRESETS, counted, toCSV } from "../data/stats.js";
 import { captureSettingsChanged } from "../capture.js";
+import { COUNTDOWN_CHOICES } from "../countdown.js";
 
 export const APP_VERSION = "2.0";
 
@@ -15,6 +16,13 @@ export function captureSettingsHTML() {
     <label class="field">身長（cm）— バーの移動距離・速度の換算に使います
       <input type="text" inputmode="decimal" autocomplete="off" data-set="height" value="${esc(settings.height)}" placeholder="例 172（未入力でも解析できます）"></label>
     <fieldset><legend>姿勢推定モデル</legend>${radio("model", [["lite", "Lite（軽快）"], ["full", "Full（高精度）"]])}</fieldset>
+    <fieldset><legend>カメラ位置（撮影の向き）</legend>${radio("view", [["auto", "自動"], ["front", "正面"], ["oblique", "斜め"], ["side", "側面"]])}
+      <p class="info">自動: セット開始時の向きを検知し、そのセットの間は固定します。検知が合わないときは手動で固定してください。</p></fieldset>
+    <fieldset><legend>開始カウントダウン</legend>
+      ${check("countdown", "「開始」を押してからカウントダウン後に計測を始める")}
+      <label class="field">カウントダウンの長さ
+        <select data-set="countdownSec">${COUNTDOWN_CHOICES.map((s) => `<option value="${s}" ${s === settings.countdownSec ? "selected" : ""}>${s} 秒</option>`).join("")}</select></label>
+      <p class="info">スマホを置いてラックに入るまでの動きがカウントされません（カメラ撮影のみ）。</p></fieldset>
     <fieldset><legend>録画</legend>${radio("rec", [["hud", "解析表示つき"], ["raw", "元映像"], ["off", "録画しない"]])}</fieldset>
     <fieldset><legend>音声フィードバック</legend>${radio("sound", [["beep", "ビープ"], ["voice", "音声"], ["off", "OFF"]])}</fieldset>
     ${check("ghost", "ゴースト（お手本の軌道）を表示")}

@@ -28,9 +28,20 @@ export const SIDE_MAX_DEG = 25, OBLIQUE_MAX_DEG = 55;
 const SIDE_LYING_MAX = 0.5;        // |lateral x up| below this: the shoulder line is stacked (lying on the side)
 const MAX_UNSHORTEN = 2.5;         // largest foreshortening correction applied to a 2D segment length
 export const viewFromYaw = (yaw, frontal = "front") => (yaw <= SIDE_MAX_DEG ? "side" : yaw <= OBLIQUE_MAX_DEG ? "oblique" : frontal);
+// The camera position is detected once per set: it is frozen when the first rep
+// starts. Before that it is kept calm: a boundary is crossed only by a margin
+// (hysteresis) and a new position must be seen on two re-estimates in a row.
+export const VIEW_DEADBAND_DEG = 3, VIEW_DEADBAND_RATIO = 0.03, VIEW_SWITCH_REFRESHES = 2;
+export const MANUAL_VIEWS = ["front", "oblique", "side"];
 
 export class LiveContext {
-  constructor({ heightCm = null, reference = null, width = 0, height = 0, fpsHint = 30 } = {}) {
+  constructor({ heightCm = null, reference = null, width = 0, height = 0, fpsHint = 30, view = null } = {}) {
+    // camera position fixed by hand ("front" | "oblique" | "side"); null = detected
+    this.viewLock = MANUAL_VIEWS.includes(view) ? view : null;
+    this.viewAuto = null;            // detected camera position (kept calm, see _settleView)
+    this._frontal = "front";         // "front" | "back": which way a frontal view faces
+    this._viewCand = null;
+    this._viewCandN = 0;
     this.heightCm = heightCm;
     this.reference = reference;      // {segment, cm} | {px, cm}
     this.width = width;
@@ -40,6 +51,8 @@ export class LiveContext {
     this.vis = [];     // per frame: Float32Array(33)
     this.w = [];       // per frame: world landmarks Array(33) of [x,y,z] metres (filtered) or null
     this.times = [];   // seconds
+    this.skip = [];    // per frame: true = camera handling (close-up / hips cut off): not used for clip statistics
+    this.statsFrom = 0;   // clip statistics use frames from here on (moved past every camera-handling lock)
     this.masks = [];   // per frame: {data, width, height, scale} | null (only recent kept)
     this.t = -1;
     this.series = {};  // metric key -> number[] per frame
@@ -89,9 +102,12 @@ export class LiveContext {
   }
 
   // ---- ingest ---------------------------------------------------------
-  push(time, xy, vis, world = null, mask = null) {
+  push(time, xy, vis, world = null, mask = null, skip = false) {
+    // back from camera handling: whatever was cached on those frames is worthless
+    if (!skip && this.T > 0 && this.skip[this.T - 1]) { this._seg = {}; this._cache = {}; }
     this.xy.push(xy);
     this.vis.push(vis);
+    this.skip.push(!!skip);
     // hold the last world landmarks over brief dropouts (<= 0.5 s / 15 frames),
     // then fall back to null so 3D angles do not freeze forever on prolonged loss
     if (world) {
@@ -117,7 +133,7 @@ export class LiveContext {
 
   freeze() {
     if (this.frozen) return;
-    this.refreshClipStats();
+    this.refreshClipStats(true);
     this.frozen = true;
   }
 
@@ -125,7 +141,7 @@ export class LiveContext {
   unfreeze() {
     if (!this.frozen) return;
     this.frozen = false;
-    this.refreshClipStats();
+    this.refreshClipStats(true);
   }
 
   /** Per-frame apparent body scale (px/m with 3D, or trunk px in 2D) used to drop
@@ -167,19 +183,22 @@ export class LiveContext {
     return kept.length >= Math.max(5, Math.floor(frames.length * 0.25)) ? kept : frames;
   }
 
-  /** Re-estimate view / side / facing / calibration / segment lengths. */
-  refreshClipStats() {
+  /** Re-estimate view / side / facing / calibration / segment lengths.
+   *  settle: the set starts (or restarts) now - take the detected view at once. */
+  refreshClipStats(settle = false) {
     this._seg = {};
     this._cache = {};
     const n = this.T;
     if (!n) return;
     const win = this.frozen ? MAX_STAT_FRAMES : PRE_FREEZE_FRAMES;
-    const lo = Math.max(0, n - win);
+    const lo = Math.max(0, n - win, this.statsFrom);
     const rawFrames = [];
-    for (let i = lo; i < n; i++) rawFrames.push(i);
+    for (let i = lo; i < n; i++) if (!this.skip[i]) rawFrames.push(i);
+    // only camera handling so far (phone in the hand): keep the last estimate
+    if (!rawFrames.length) return;
     const frames = this._stableFrames(rawFrames);
     this._lateralAxis(frames);
-    this.view = this._detectView(frames);
+    this.view = this._settleView(this._detectView(frames), settle);
     this.side = this.sideOverride || this._chooseSide(frames);
     this.facing = this._estimateFacing(frames);
     this.calib = this._calibrate(frames);
@@ -272,17 +291,31 @@ export class LiveContext {
   }
 
   _pt(t, idx) { return this.xy[t][idx]; }
+  /** First frame of the history that clip statistics may use. Before the set
+   *  starts only the frames after the last camera handling count (the phone may
+   *  stand elsewhere now); a running set keeps what it learned. */
+  _statLo() {
+    const lo = Math.max(0, this.T - MAX_STAT_FRAMES);
+    return this.frozen ? lo : Math.max(lo, Math.min(this.statsFrom, this.T - 1));
+  }
 
   /** 'side' | 'oblique' | 'front' | 'back': from the camera yaw (3D shoulder /
    *  hip lines) when world landmarks are available, else from the 2D shoulder
    *  width vs trunk length. Mirrors context.detect_view(). */
   _detectView(frames) {
+    // hysteresis: the boundary next to the current view is moved away from it
+    const prev = this.viewAuto;
+    const pc = prev == null ? -1 : prev === "side" ? 0 : prev === "oblique" ? 1 : 2;
+    const shift = (upTo, d) => (pc < 0 ? 0 : pc <= upTo ? d : -d);
     if (this.has3d) {
       const lat = this.lat3;
       let frontal;
       if (Math.abs(lat[0]) > 0.2) frontal = lat[0] > 0 ? "front" : "back";
       else frontal = G.median(frames.map((t) => this.vis[t][0])) >= 0.5 ? "front" : "back";
-      return viewFromYaw(this.yawDeg, frontal);
+      this._frontal = frontal;
+      const d = VIEW_DEADBAND_DEG;
+      if (this.yawDeg <= SIDE_MAX_DEG + shift(0, d)) return "side";
+      return this.yawDeg <= OBLIQUE_MAX_DEG + shift(1, d) ? "oblique" : frontal;
     }
     const w = [], tr = [], fv = [];
     for (const t of frames) {
@@ -292,11 +325,27 @@ export class LiveContext {
       fv.push(this.vis[t][0]);
     }
     const width = G.median(w), trunk = G.median(tr);
+    this._frontal = G.median(fv) >= 0.5 ? "front" : "back";
     if (!Number.isFinite(width) || !(trunk > 0)) return "side";
-    const r = width / trunk;
-    if (r < 0.3) return "side";
-    if (r < 0.55) return "oblique";
-    return G.median(fv) >= 0.5 ? "front" : "back";
+    const r = width / trunk, d = VIEW_DEADBAND_RATIO;
+    if (r < 0.3 + shift(0, d)) return "side";
+    if (r < 0.55 + shift(1, d)) return "oblique";
+    return this._frontal;
+  }
+
+  /** The view used for the set: the manual choice when there is one, otherwise
+   *  the detected view - which changes only after VIEW_SWITCH_REFRESHES equal
+   *  re-estimates in a row (at once when `settle`: the first rep starts). */
+  _settleView(det, settle = false) {
+    if (this.viewAuto == null || settle || det === this.viewAuto) {
+      this.viewAuto = det; this._viewCand = null; this._viewCandN = 0;
+    } else {
+      this._viewCandN = det === this._viewCand ? this._viewCandN + 1 : 1;
+      this._viewCand = det;
+      if (this._viewCandN >= VIEW_SWITCH_REFRESHES) { this.viewAuto = det; this._viewCand = null; this._viewCandN = 0; }
+    }
+    if (this.viewLock) return this.viewLock === "front" ? this._frontal : this.viewLock;
+    return this.viewAuto;
   }
 
   _chooseSide(frames) {
@@ -455,9 +504,9 @@ export class LiveContext {
     const at = (k) => G.unit3(G.cross3(this.lat3, this.vec3("hip", "shoulder", null, k)));
     if (!("ant3" in this._cache)) {
       const n = this.T, s = [], s2 = [];
-      const lo = Math.max(0, n - MAX_STAT_FRAMES), step = Math.max(1, Math.floor((n - lo) / 200));
+      const lo = this._statLo(), step = Math.max(1, Math.floor((n - lo) / 200));
       for (let k = lo; k < n; k += step) {
-        if (!this.w[k]) continue;
+        if (!this.w[k] || this.skip[k]) continue;
         const a = at(k);
         s.push(G.dot3(G.sub3(this.W("nose", null, k), this.W("mid_ear", null, k)), a));
         s2.push(G.dot3(G.sub3(this.W("mid_foot_index", null, k), this.W("mid_heel", null, k)), a));
@@ -585,7 +634,7 @@ export class LiveContext {
     const k = `${a}|${b}|${side || this.side}`;
     if (!(k in this._seg)) {
       const n = this.T, L = [];
-      for (let t = Math.max(0, n - MAX_STAT_FRAMES); t < n; t++) L.push(G.dist(this.P(a, side, t), this.P(b, side, t)));
+      for (let t = this._statLo(); t < n; t++) if (!this.skip[t]) L.push(G.dist(this.P(a, side, t), this.P(b, side, t)));
       this._seg[k] = G.percentile(L, 90, 1);
     }
     return this._seg[k];
@@ -598,9 +647,9 @@ export class LiveContext {
     if (!(k in this._seg)) {
       const n = this.T, L = [];
       const ia = PAIRED[a] ? lm(a, side || this.side) : lm(a), ib = PAIRED[b] ? lm(b, side || this.side) : lm(b);
-      for (let t = Math.max(0, n - MAX_STAT_FRAMES); t < n; t++) {
+      for (let t = this._statLo(); t < n; t++) {
         const w = this.w[t];
-        if (w) L.push(G.norm3(G.sub3(w[ia], w[ib])));
+        if (w && !this.skip[t]) L.push(G.norm3(G.sub3(w[ia], w[ib])));
       }
       this._seg[k] = G.median(L, 0) * this.pxPerM;
     }
@@ -613,7 +662,8 @@ export class LiveContext {
     if (!(key in this._cache)) {
       // sign decided once from where the face points (clip median)
       const n = this.T, s = [];
-      for (let k = Math.max(0, n - MAX_STAT_FRAMES); k < n; k++) {
+      for (let k = this._statLo(); k < n; k++) {
+        if (this.skip[k]) continue;
         const u = G.unit(G.sub(this.P("shoulder", side, k), this.P("hip", side, k)));
         const nrm = G.perp(u);
         const face = G.sub(this.P("nose", null, k), this.P("ear", side, k));
@@ -622,7 +672,8 @@ export class LiveContext {
       let sgn = G.median(s, 0);
       if (Math.abs(sgn) < 1e-6) {
         const s2 = [];
-        for (let k = Math.max(0, n - MAX_STAT_FRAMES); k < n; k++) {
+        for (let k = this._statLo(); k < n; k++) {
+          if (this.skip[k]) continue;
           const nrm = G.perp(G.unit(G.sub(this.P("shoulder", side, k), this.P("hip", side, k))));
           s2.push(G.dot(G.sub(this.P("foot_index", side, k), this.P("heel", side, k)), nrm));
         }
@@ -648,15 +699,17 @@ export class LiveContext {
     h[this.t] = v;
     const starts = this.repStarts;
     const vals = [];
+    // frames of camera handling (phone in the hand) are never a start posture
+    const use = (t) => { if (!this.skip[t]) vals.push(h[t]); };
     if (starts.length) {
-      for (const s of starts) for (let t = Math.max(0, s - 3); t < Math.min(this.T, s + 2); t++) vals.push(h[t]);
+      for (const s of starts) for (let t = Math.max(0, s - 3); t < Math.min(this.T, s + 2); t++) use(t);
     } else if (this.hold && this.hold.start != null) {
       const s = this.hold.start;
-      for (let t = s; t < Math.min(this.T, s + Math.round(2 * this.fps)); t++) vals.push(h[t]);
+      for (let t = s; t < Math.min(this.T, s + Math.round(2 * this.fps)); t++) use(t);
     } else {
       const fps = this.fps;
-      const a = Math.max(0, this.t - Math.round(2.0 * fps)), b = Math.max(a + 1, this.t - Math.round(0.3 * fps));
-      for (let t = a; t <= Math.min(b, this.t); t++) vals.push(h[t]);
+      const a = Math.max(0, this.t - Math.round(2.0 * fps), Math.min(this.statsFrom, this.t)), b = Math.max(a + 1, this.t - Math.round(0.3 * fps));
+      for (let t = a; t <= Math.min(b, this.t); t++) use(t);
     }
     return G.median(vals, G.isFiniteNum(v) ? v : 0);
   }
@@ -666,7 +719,7 @@ export class LiveContext {
   clipMedian(key, v) {
     const h = (this._clip[key] ||= { vals: [], value: NaN });
     if (!this.frozen || !Number.isFinite(h.value)) {
-      if (Number.isFinite(v)) h.vals.push(v);
+      if (Number.isFinite(v) && !this.skip[this.t]) h.vals.push(v);
       if (h.vals.length > MAX_STAT_FRAMES) h.vals.shift();
       if (this.t % 5 === 0 || !Number.isFinite(h.value)) h.value = G.median(h.vals);
     }
@@ -685,6 +738,8 @@ export class LiveContext {
     e.t = now;
     return e.y;
   }
+  /** Forget a smoothed value (the next sample starts it afresh). */
+  emaReset(key) { delete this._ema[key]; }
 
   // ---- contour ----------------------------------------------------------
   /** Lumbar arc angle (deg, + rounded) from the segmentation mask, or NaN. */

@@ -183,7 +183,8 @@ def e2e():
 
 E2E_CHECKS = [
     "four_tabs", "indexeddb", "home_dashboard", "dark_theme", "rm_calculator", "picker", "set_row_e1rm", "inherit_step_copy",
-    "kg_lbs", "timer_controls", "timer_done_signal", "capture_overlay", "timer_reset_on_start", "demo_finished",
+    "kg_lbs", "timer_controls", "timer_done_signal", "capture_overlay", "capture_settings_view_and_countdown", "capture_settings_saved",
+    "countdown_can_be_cancelled", "countdown_then_session", "demo_starts_without_countdown_or_manual_view", "timer_reset_on_start", "demo_finished",
     "camera_fills_row", "camera_next_row_and_timer", "back_on_workout", "stored_report", "isometric_demo_finished", "isometric_hold_logged",
     "asset_images_with_fallback", "asset_images_in_workout_and_camera", "asset_image_in_report", "last_record_copy", "history_trend",
     "history_balance_sessions", "day_sheet_report", "home_totals", "calendar_day_sheet", "persists_across_reload",

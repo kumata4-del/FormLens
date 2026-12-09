@@ -176,8 +176,43 @@ try {
   check("capture_overlay", cap.open && cap.chip.includes("スクワット") && cap.chip.includes("セット 4") && cap.intro && cap.art, JSON.stringify(cap));
   if (withAssets) check("asset_images_in_workout_and_camera", await ev(`return !!q("#introArt img") && !!q("#view-record .whead .pic img")`));
   await shot("05_capture");
+
+  // ---- capture settings: camera position fixed by hand, start countdown ---------
+  await ev(`q("#btnSettings").click(); await tick();`);
+  const cs = await ev(`const b = q("#sheetBody"); return { open: q("#sheet").open, views: qa('[data-set="view"]', b).map((r) => r.value), view: qa('[data-set="view"]', b).find((r) => r.checked)?.value,
+    cd: q('[data-set="countdown"]', b)?.checked, sec: q('[data-set="countdownSec"]', b)?.value, secs: qa('[data-set="countdownSec"] option', b).map((o) => o.value) }`);
+  check("capture_settings_view_and_countdown", cs.open && cs.views.join() === "auto,front,oblique,side" && cs.view === "auto" && cs.cd === true && cs.sec === "3" && cs.secs.join() === "3,5,10", JSON.stringify(cs));
+  await shot("05b_capture_settings");
+  const saved = await ev(`const b = q("#sheetBody"); const fire = (el) => el.dispatchEvent(new Event("change", { bubbles: true }));
+    const r = q('[data-set="view"][value="side"]', b); r.checked = true; fire(r);
+    const sel = q('[data-set="countdownSec"]', b); sel.value = "5"; fire(sel);
+    const c = q('[data-set="countdown"]', b); c.checked = false; fire(c); await tick(); await tick();
+    const kept = F.store.get("settings"); const a = { view: F.settings.view, sec: F.settings.countdownSec, cd: F.settings.countdown, kv: [kept.view, kept.countdownSec, kept.countdown] };
+    sel.value = "3"; fire(sel); c.checked = true; fire(c); await tick(); q("#sheetClose").click(); await tick(); return a`);
+  check("capture_settings_saved", saved.view === "side" && saved.sec === 5 && saved.cd === false && saved.kv.join() === "side,5,false", JSON.stringify(saved));
+
+  // "start" with a camera: 3 .. 2 .. 1 with a beep each, then the set begins - not
+  // before. (No camera in the test browser: the source is declared by hand.)
+  const cd1 = await ev(`let tones = 0; const fb = (await import("./js/core.js")).feedback; const orig = fb._tone.bind(fb); fb._tone = (...a) => { tones++; return orig(...a); };
+    window.__tones = () => tones; F.settings.rec = "off"; F.app.source = "camera"; q("#btnRec").click(); await tick(); await tick();
+    const a = { counting: !!F.app.countdown, shown: F.app.countdown?.shown, session: !!F.app.session, label: q("#btnRec").getAttribute("aria-label"), back: q("#capBack").disabled };
+    q("#btnRec").click(); await tick();
+    return { ...a, cancelled: !F.app.countdown && !F.app.session, label2: q("#btnRec").getAttribute("aria-label"), back2: q("#capBack").disabled, toast: q("#toast").textContent }`);
+  check("countdown_can_be_cancelled", cd1.counting && cd1.shown === 3 && !cd1.session && cd1.label === "カウントダウンを中止" && cd1.back && cd1.cancelled && cd1.label2 === "撮影開始" && !cd1.back2 && cd1.toast.includes("中止"), JSON.stringify(cd1));
+  const cdT0 = Date.now();
+  await ev(`window.__t0 = window.__tones(); q("#btnRec").click(); await tick();`);
+  const early = await ev(`await new Promise((r) => setTimeout(r, 1500)); return { session: !!F.app.session, shown: F.app.countdown?.shown }`);
+  const began = await until(`F.app.session`, 8000, 50);
+  const cdMs = Date.now() - cdT0;
+  const cd2 = await ev(`const a = { tones: window.__tones() - window.__t0, countdown: !!F.app.countdown, view: F.app.session?.pipeline.opts.view, label: q("#btnRec").getAttribute("aria-label") };
+    await F.stopSession(); a.stopped = !F.app.session; F.app.source = null; F.settings.rec = "hud"; F.settings.view = "auto"; await F.store.set("settings", { ...F.settings }); return a`);
+  // 3 ticks + the "go" tone; the manual camera position reaches the analysis
+  check("countdown_then_session", began && !early.session && early.shown === 2 && cdMs >= 2900 && cdMs < 5500 && cd2.tones === 4 && !cd2.countdown && cd2.view === "side" && cd2.label === "撮影停止" && cd2.stopped,
+    JSON.stringify({ early, cdMs, cd2 }));
+
   await ev(`q("#btnDemo").click()`);
   await until(`F.app.session`, 15000);
+  check("demo_starts_without_countdown_or_manual_view", await ev(`return !F.app.countdown && F.app.session.pipeline.opts.view == null`));
   check("timer_reset_on_start", await ev(`return !F.timer.active`));
   const reported = await until(`q("#report").open`, 150000, 500);
   check("demo_finished", reported);

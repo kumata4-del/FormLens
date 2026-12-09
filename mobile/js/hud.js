@@ -154,7 +154,7 @@ function drawPanels(g, st, o, u) {
   // ---- camera mode (small, under the count panel) ------------------------
   // e.g. 「正面モード（一部項目省略）」: items that this camera position cannot
   // measure are skipped without deduction
-  const modeShown = !!(st && st.viewMode && (st.view !== "side" || (st.skipped && st.skipped.length)));
+  const modeShown = !!(st && st.viewMode && (st.view !== "side" || st.viewLocked || (st.skipped && st.skipped.length)));
   if (modeShown) {
     const fs = u * 0.56;
     const label = fit(g, st.viewMode, W - 2 * pad - u * 0.8, fs, 700);
@@ -231,6 +231,20 @@ function drawPanels(g, st, o, u) {
     roundRect(g, (W - w) / 2, y, w, fs + u * 0.75, u * 0.4);
     g.fill();
     text(g, shown, W / 2, y + fs * 0.88 + u * 0.3, fs, "#fff", "center");
+  }
+
+  // ---- counting gate: camera handling (locked) / a required joint is hidden ----
+  if (o.gateNote) {
+    const locked = !!st?.gate?.locked || !!st?.gate?.camera;
+    const maxW = W - 2 * pad - u * 1.2;
+    let fs = u * 0.85;
+    while (fs > u * 0.5 && measure(g, o.gateNote, fs, 800) > maxW) fs *= 0.92;
+    const shown = fit(g, o.gateNote, maxW, fs, 800);
+    const w = measure(g, shown, fs, 800) + u * 1.2, h = fs + u * 0.8, y = H * 0.5 - h / 2;
+    g.fillStyle = locked ? "rgba(245,158,11,0.94)" : "rgba(14,16,22,0.8)";
+    roundRect(g, (W - w) / 2, y, w, h, u * 0.4);
+    g.fill();
+    text(g, shown, W / 2, y + fs * 0.88 + u * 0.32, fs, locked ? "#1a1204" : COLORS.warn, "center");
   }
 
   // ---- recording dot ----------------------------------------------------------

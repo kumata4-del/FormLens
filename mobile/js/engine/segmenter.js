@@ -14,7 +14,20 @@
 //     the Python segmenter (5 % departure thresholds, turnaround band 3 % of ROM,
 //     jitter band 4 sigma, velocity < 8 % of peak, 0.15 s gap bridging) and the
 //     provisional score is refined. A counted rep is never taken back.
+// Guards against sensor noise (a jittering landmark must not add a rep):
+//   - the turn (BOTTOM / TOP) and the return to the start posture are accepted
+//     only after the condition held on 3 consecutive frames (~100 ms)
+//   - a rep that took less than 0.7 s from leaving the start posture to coming
+//     back is physically impossible: it is dropped and never counted
+//   - pause(): a frame that may not be counted (a required joint is hidden) -
+//     nothing moves, nothing is reset
+//   - lock(): the athlete is handling the camera - the rep in progress is dropped
+//     and the start posture is learned afresh when counting resumes
 import * as G from "./geometry.js";
+
+export const MIN_REP_S = 0.7;        // shortest possible rep (away start -> back at the start posture)
+export const CONFIRM_FRAMES = 3;     // consecutive frames that confirm a turn / a return ...
+export const CONFIRM_S = 0.1;        // ... and at least this long at high frame rates
 
 export const HOLD = "HOLD", ECC = "ECC", BTM = "BTM", CON = "CON", PEAK = "PEAK";
 
@@ -98,6 +111,19 @@ export class RepSegmenter {
     this.awayName = ex.firstPhase === "eccentric" ? ECC : CON;
     this.backName = ex.firstPhase === "eccentric" ? CON : ECC;
     this.turnName = ex.firstPhase === "eccentric" ? BTM : PEAK;
+    this.minRepS = Math.max(MIN_REP_S, ex.minRepS || 0);
+    this.rejected = 0;   // movements dropped by the 0.7 s guard
+    this.locked = false; // counting locked (camera handling)
+    this._n = {};        // consecutive-frame counters of the confirmations
+  }
+
+  /** Frames a turn / return condition must hold in a row (3 at <= 30 fps, ~100 ms above). */
+  _need() { return Math.max(CONFIRM_FRAMES, Math.round(CONFIRM_S * this.ctx.fps)); }
+  /** True once `cond` has held on _need() consecutive counted frames. */
+  _held(key, cond) {
+    const n = cond ? (this._n[key] || 0) + 1 : 0;
+    this._n[key] = n;
+    return n >= this._need();
   }
 
   get roms() { return this.ctx.reps.map((r) => r.rom); }
@@ -163,6 +189,7 @@ export class RepSegmenter {
     this.ang[t] = ang;
     this.as[t] = ctx.ema("_seg_ang", ang, 0.12);
     this.justCounted = null;
+    this.locked = false;
     const fps = ctx.fps;
     let done = null;
 
@@ -204,10 +231,13 @@ export class RepSegmenter {
         const v = t > 0 ? this.es[t] - this.es[t - 1] : 0;
         const dt = Math.max(1e-3, (t > 0 ? ctx.times[t] - ctx.times[t - 1] : 0) || (1 / fps));
         const rate = Math.abs(v) / (dt * 30);
-        if ((es - this.rest) / Math.max(ref, 1e-6) > 0.9 && rate < 0.02 * ref) { this.turned = true; this.latchV = this.peakV; }
-      }
-      if (rom >= mr && this.peakV - es > Math.max(0.12 * rom, this.noise)) {
+        // BOTTOM / TOP: standing still near the full range for 3 frames in a row
+        if (this._held("turn", (es - this.rest) / Math.max(ref, 1e-6) > 0.9 && rate < 0.02 * ref)) { this.turned = true; this.latchV = this.peakV; }
+      } else this._n.turn = 0;
+      // on the way back: 3 frames in a row below the turn (one noisy frame is not a turn)
+      if (this._held("back", rom >= mr && this.peakV - es > Math.max(0.12 * rom, this.noise))) {
         this.state = "BACK"; this.minV = es; this.minI = t;
+        this._n = {};
         if (!this.turned) { this.turned = true; this.latchV = this.peakV; }
       } else if (rom < mr && es - this.rest < 0.25 * mr) {
         this._reset();   // aborted partial movement
@@ -219,12 +249,15 @@ export class RepSegmenter {
         // deeper than the turn again: back to the turnaround (shown as BOTTOM /
         // TOP, never as a fresh ECC unless it exceeds the hysteresis in AWAY)
         this.state = "AWAY"; this.peakV = es; this.peakI = t;
+        this._n = {};
       } else {
         if (es < this.minV) { this.minV = es; this.minI = t; }
-        const returned = es <= this.rest + Math.max(0.08 * rom, this.noise);
+        // back at the start posture: accepted after 3 frames in a row
+        const returned = this._held("settle", es <= this.rest + Math.max(0.08 * rom, this.noise));
         const reRising = this.peakV - this.minV >= 0.5 * rom && es - this.minV > Math.max(0.15 * rom, this.noise);
         const timeout = spanS(ctx, this.peakI, t) > 10;
-        if (!this.counted && !reRising && this._returnedEnough(t, es, rom)) this._count(t);
+        const back = this._held("ret", !this.counted && this._returnedEnough(t, es, rom));
+        if (back && !reRising) this._count(t);
         if (reRising) done = this._complete(t, this.minI);
         else if (returned || timeout) { this.state = "SETTLE"; this.settleFrom = t; }
         // counted but hovering above the rest level: do not wait for the next rep
@@ -243,10 +276,51 @@ export class RepSegmenter {
     return done;
   }
 
+  /** A frame that may not be counted (a required joint is hidden): the state
+   *  machine stands still - no transition, no count, nothing reset. The gap is
+   *  bridged by interpolation when the rep is segmented. */
+  pause(t) {
+    const prev = t > 0 ? this.es[t - 1] : NaN;
+    this.raw[t] = NaN; this.ang[t] = NaN;
+    this.es[t] = prev;
+    this.as[t] = t > 0 ? this.as[t - 1] : NaN;
+    this.justCounted = null;
+    if (Number.isFinite(prev) && !this.locked) this._livePhase(t, prev);
+    return null;
+  }
+
+  /** Camera handling (close-up, hips out of the picture, person lost): counting
+   *  is locked. The rep in progress is dropped - one that was already counted is
+   *  kept and closed at the last frame before the lock - and the start posture
+   *  is learned afresh from the frames after the lock.
+   *  Returns the rep closed by the lock, or null. */
+  lock(t) {
+    const ctx = this.ctx;
+    let done = null;
+    if (!this.locked) {
+      this.locked = true;
+      if (this.counted && t > 0) done = this._complete(t - 1, Math.min(this.minI >= 0 ? this.minI : t - 1, t - 1));
+      else {
+        this._reset();
+        if (ctx.reps.length === 0) ctx.unfreeze();
+      }
+    }
+    this.raw[t] = NaN; this.es[t] = NaN; this.ang[t] = NaN; this.as[t] = NaN;
+    this.justCounted = null;
+    this.prevEnd = t + 1;                 // the next rep is searched after the lock only
+    this.idle = []; this.idleAng = [];
+    ctx.emaReset("_seg_es"); ctx.emaReset("_seg_ang");
+    this.progress = 0;
+    return done;
+  }
+
   /** Count the rep now (REP + 1) with a provisional segmentation up to frame t. */
   _count(t) {
     const rep = this._segment(t, t, false);
     if (!rep) return;
+    // faster than humanly possible so far: not counted (yet). A real rep passes
+    // a few frames later; a noise spike never does and is dropped in _complete
+    if (spanS(this.ctx, rep.start, rep.end) < this.minRepS) return;
     rep.provisional = true;
     this.counted = { at: t };
     this.live = rep;
@@ -259,6 +333,7 @@ export class RepSegmenter {
     this.provStart = null;
     this.turned = false; this.latchV = NaN;
     this.counted = null; this.live = null;
+    this._n = {};
     this.ctx.repStarts = this.ctx.reps.map((r) => r.start);
   }
 
@@ -354,7 +429,9 @@ export class RepSegmenter {
     const ctx = this.ctx;
     const w0 = this.prevEnd;
     const live = this.counted ? this.live : null;
-    const rep = this._segment(tNow, endGuess, true) || live;
+    let rep = this._segment(tNow, endGuess, true) || live;
+    // time guard: away and back in less than 0.7 s is sensor noise, not a rep
+    if (rep && !live && spanS(ctx, rep.start, rep.end) < this.minRepS) { rep = null; this.rejected++; }
     this._reset();
     if (!rep) {
       if (ctx.reps.length === 0) ctx.unfreeze();

@@ -147,6 +147,7 @@ export class WakeLock {
   }
   async _request() {
     if (!this.supported) return false;
+    if (this.lock) return true;      // already held (countdown -> set): no second sentinel
     try {
       this.lock = await navigator.wakeLock.request("screen");
       this.lock.addEventListener?.("release", () => { this.lock = null; });

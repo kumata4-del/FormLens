@@ -1,6 +1,7 @@
 // Shared app state and small UI helpers of the training log shell.
 import { listExercises, BODY_PARTS } from "./exercises/index.js";
 import { Feedback } from "./audio.js";
+import { COUNTDOWN_CHOICES } from "./countdown.js";
 
 export const $ = (id) => document.getElementById(id);
 export const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
@@ -28,7 +29,9 @@ export const ctx = {
 
 // ---- settings (kept in IndexedDB "kv"; part of the JSON backup) -------------
 export const DEFAULTS = { height: "", model: "lite", rec: "hud", sound: "beep", contour: false, ghost: true,
-  unit: "kg", timerSec: 120, timerAuto: true };
+  unit: "kg", timerSec: 120, timerAuto: true,
+  view: "auto",                       // camera position: detected, or fixed by hand (front / oblique / side)
+  countdown: true, countdownSec: 3 }; // countdown between pressing "start" and the analysis
 export const settings = { ...DEFAULTS };
 export function loadSettings() {
   let old = {};
@@ -43,6 +46,8 @@ export function loadSettings() {
   if (!["lite", "full"].includes(settings.model)) settings.model = DEFAULTS.model;
   if (!["hud", "raw", "off"].includes(settings.rec)) settings.rec = DEFAULTS.rec;
   if (!["beep", "voice", "off"].includes(settings.sound)) settings.sound = DEFAULTS.sound;
+  if (!["auto", "front", "oblique", "side"].includes(settings.view)) settings.view = DEFAULTS.view;
+  if (!COUNTDOWN_CHOICES.includes(settings.countdownSec)) settings.countdownSec = DEFAULTS.countdownSec;
   if (!Number.isFinite(settings.timerSec) || settings.timerSec < 5 || settings.timerSec > 3600) settings.timerSec = DEFAULTS.timerSec;
   settings.timerSec = Math.round(settings.timerSec);
 }

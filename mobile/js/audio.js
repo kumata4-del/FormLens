@@ -96,6 +96,11 @@ export class Feedback {
     if (this.mode === "voice") this.speak(score >= 90 ? `${count}` : `${count}、${Math.round(score)}点`, true);
   }
 
+  /** Start countdown: one beep per second ... */
+  tick() { if (this.mode !== "off") this._tone(660, 0.12, 0.3); }
+  /** ... and a long high one when the analysis starts. */
+  go() { if (this.mode !== "off") this._tone(1320, 0.5, 0.35); }
+
   /** Short "tick" when a rep is counted (before it is scored). */
   count() { if (this.mode !== "off") this._tone(880, 0.06, 0.12); }
 

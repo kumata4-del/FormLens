@@ -6,10 +6,14 @@ import { GhostModel } from "./ghost.js";
 import { RepSegmenter, HoldTracker, HoldWindow, spanS } from "./segmenter.js";
 import { repBuiltinFeatures, scoreUnit, summarizeFeedback, velocityAdvice, velocityLossPct } from "./scoring.js";
 import { CAMERA_LABELS } from "../exercises/base.js";
+import { OPEN_GATE, gateNote } from "./gate.js";
 
 export const VIEW_MODE_JA = { side: "側面モード", oblique: "斜めモード", front: "正面モード", back: "背面モード" };
 /** HUD / report label of the camera position, e.g. 「正面モード（一部項目省略）」. */
-export const viewModeLabel = (view, skipped) => (VIEW_MODE_JA[view] || view) + (skipped ? "（一部項目省略）" : "");
+export const viewModeLabel = (view, skipped, manual = false) => {
+  const notes = [manual ? "手動" : "", skipped ? "一部項目省略" : ""].filter(Boolean);
+  return (VIEW_MODE_JA[view] || view) + (notes.length ? `（${notes.join("・")}）` : "");
+};
 
 const STATUS_RANK = { "": 0, good: 1, warn: 2, bad: 3 };
 const SCORE_DELAY_S = 0.5;     // rules may look 0.3-0.5 s past the rep end (lockout pauses)
@@ -44,11 +48,16 @@ export class LiveAnalyzer {
   get T() { return this.ctx.T; }
 
   /**
-   * @param f {time (s), xy: Array<[x,y]> px, vis: number[], world?: Array<[x,y,z]> metres, mask?: {...}}
+   * @param f {time (s), xy: Array<[x,y]> px, vis: number[], world?: Array<[x,y,z]> metres, mask?: {...},
+   *           gate?: state of the counting gate for this frame (engine/gate.js)}
    */
   push(f) {
     const ctx = this.ctx, ex = this.ex;
-    ctx.push(f.time, f.xy, f.vis, f.world || null, f.mask || null);
+    const gate = f.gate || OPEN_GATE;
+    // camera handling: these frames (phone in the hand) say nothing about the set.
+    // View, side and calibration are estimated on the frames after the lock.
+    if (gate.locked) ctx.statsFrom = ctx.T + 1;
+    ctx.push(f.time, f.xy, f.vis, f.world || null, f.mask || null, gate.locked || gate.camera);
     const t = ctx.t;
     if (!ctx.frozen) {
       const s = safe(() => ex.selectSide(ctx), null);
@@ -57,14 +66,19 @@ export class LiveAnalyzer {
     const events = [];
 
     // ---- segmentation signal ------------------------------------------
+    if (gate.changed) events.push({ type: "gate", locked: gate.locked, reason: gate.reason });
     if (this.iso) {
-      const h = !!safe(() => ex.holding(ctx), false);
+      // camera handling is never a hold; a hidden joint alone does not end one
+      const h = !gate.locked && !gate.camera && !!safe(() => ex.holding(ctx), false);
       const r = this.hold.update(t, h);
       for (const w of r.closed) events.push(this._scoreWindow(w));
       if (r.replaced) events.push(this._scoreWindow(r.replaced, true));
     } else {
-      const e = safe(() => ex.excursion(ctx), NaN);
-      const rep = this.seg.update(t, e, safe(() => ex.repAngleAt(ctx), NaN));
+      // locked: camera handling (rep in progress dropped) / paused: a required
+      // joint is hidden on both sides (the state machine stands still)
+      const rep = gate.locked ? this.seg.lock(t)
+        : !gate.ok ? this.seg.pause(t)
+        : this.seg.update(t, safe(() => ex.excursion(ctx), NaN), safe(() => ex.repAngleAt(ctx), NaN));
       // counted on the way back (85 % of the ROM / joint angle at ready): REP + 1 now
       if (this.seg.justCounted) { this._counted = this.seg.justCounted; events.push({ type: "rep", rep: this._counted.index }); }
       if (rep) {
@@ -176,7 +190,8 @@ export class LiveAnalyzer {
     return {
       t, time: f.time, phase, progress, liveScore,
       repCount: this.iso ? 0 : this.seg.count,
-      viewMode: viewModeLabel(ctx.view, this._skipped.length > 0), skipped: this._skipped,
+      viewMode: viewModeLabel(ctx.view, this._skipped.length > 0, !!ctx.viewLock), skipped: this._skipped,
+      viewLocked: !!ctx.viewLock, gate, gateNote: gateNote(gate),
       yawDeg: ctx.yawDeg, has3d: ctx.has3d,
       holdTime: this.iso ? this.hold.holdTime(t) : 0,
       holding: this.iso ? this.hold.state === "HOLD" : false,
@@ -259,7 +274,7 @@ export class LiveAnalyzer {
     const skipped = safe(() => ex.skippedFor(ctx, variantKey), []);
     if (skipped.length) {
       const ref = ex.cameraAngle[0];
-      return `${viewModeLabel(ctx.view, true)}: 推奨アングル「${CAMERA_LABELS[ref] || ref}」でしか測れない次の項目は`
+      return `${viewModeLabel(ctx.view, true, !!ctx.viewLock)}: 推奨アングル「${CAMERA_LABELS[ref] || ref}」でしか測れない次の項目は`
         + `計測対象外（減点なし）としました: ${skipped.map((x) => x.label).join("、")}`;
     }
     if (!ctx.has3d) return "3Dワールド座標が取得できないため、2D（画像平面）の角度計算にフォールバックしました。推奨アングル以外では角度の精度が低下します。";
@@ -294,7 +309,8 @@ export class LiveAnalyzer {
     const summary = buildSummary(ex, ctx, rules, this.units, this.hold);
     const skipped = safe(() => ex.skippedFor(ctx, ctx.variant?.key), []);
     Object.assign(summary, { view: ctx.view, cameraYawDeg: Number.isFinite(ctx.yawDeg) ? Math.round(ctx.yawDeg * 10) / 10 : null,
-      angles3d: !!ctx.has3d, skipped, viewMode: viewModeLabel(ctx.view, skipped.length > 0) });
+      angles3d: !!ctx.has3d, skipped, viewMode: viewModeLabel(ctx.view, skipped.length > 0, !!ctx.viewLock),
+      viewLocked: !!ctx.viewLock, viewDetected: ctx.viewAuto });
     // the list of skipped items is final only now (variant decided on the whole set)
     this.warnings = this.warnings.filter((w) => !w.includes("計測対象外"));
     if (skipped.length) {

@@ -4,12 +4,15 @@
 // is drawn; the metric world landmarks (3D, metres) carry the joint angles.
 import { LandmarkFilter, WorldFilter } from "./oneeuro.js";
 import { LiveAnalyzer } from "./engine.js";
+import { CountGate } from "./gate.js";
 
 const HOLD_LOW_VIS_S = 0.5;   // keep the last confident position this long
 const CORE_WORLD_IDX = new Set([11, 12, 23, 24]);   // left/right shoulders and hips
 
 export class LivePipeline {
-  /** opts: {heightCm, reference, setNumber, filter: {minCutoff, beta, dCutoff}} */
+  /** opts: {heightCm, reference, setNumber, filter: {minCutoff, beta, dCutoff},
+   *         view: "front" | "oblique" | "side" (camera position fixed by hand; default: detected),
+   *         gate: false switches the counting gate off} */
   constructor(exercise, opts = {}) {
     this.exercise = exercise;
     this.opts = opts;
@@ -18,6 +21,7 @@ export class LivePipeline {
     this.worldFilter = new WorldFilter(33);
     this.lastGood = new Array(33).fill(null);   // [x, y, time]
     this.size = null;
+    this.gate = opts.gate === false ? null : new CountGate(exercise);
   }
 
   /**
@@ -30,6 +34,8 @@ export class LivePipeline {
    */
   process(lms, time, width, height, world = null, mask = null) {
     if (!lms || lms.length < 33) return null;
+    // on the raw landmarks: the position hold below must not hide a lost joint
+    const gate = this.gate ? this.gate.update(lms, time, width, height) : null;
     if (!this.analyzer) {
       this.size = [width, height];
       this.analyzer = new LiveAnalyzer(this.exercise, { ...this.opts, width, height });
@@ -49,7 +55,7 @@ export class LivePipeline {
     const scaleX = mask ? mask.width / width : 0;
     const scaleY = mask ? mask.height / height : 0;
     const m = mask ? { ...mask, scale: scaleX, scaleX, scaleY } : null;
-    return this.analyzer.push({ time, xy, vis, world: this._world(world, time), mask: m });
+    return this.analyzer.push({ time, xy, vis, world: this._world(world, time), mask: m, gate });
   }
 
   /** World landmarks {x,y,z} (metres) -> filtered Array<[x,y,z]>, or null when
