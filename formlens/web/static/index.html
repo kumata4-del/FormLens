@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormLens</title>
+<style>
+:root { --bg:#0a0e14; --panel:#121821; --panel2:#18202b; --line:#252c38; --ink:#eef1f5; --sub:#8b93a3;
+  --teal:#00c8b4; --amber:#ffb000; --mag:#ff2fc8; --orange:#ff8c00; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.6 "Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",system-ui,sans-serif; }
+header { display:flex; align-items:center; gap:12px; padding:14px 24px; border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,#10151d,#0a0e14); position:sticky; top:0; z-index:2; }
+.logo { font-weight:900; letter-spacing:.14em; font-size:15px; }
+.logo b { color:var(--teal); }
+header .tag { color:var(--sub); font-size:12px; }
+main { display:grid; grid-template-columns:380px 1fr; gap:20px; padding:20px 24px; max-width:1400px; margin:0 auto; }
+@media (max-width: 900px) { main { grid-template-columns:1fr; padding:16px; } }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; }
+h2 { font-size:13px; letter-spacing:.08em; color:var(--sub); margin:0 0 12px; font-weight:700; }
+label { display:block; font-size:12px; color:var(--sub); margin:12px 0 4px; }
+input[type=number], select { width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--ink);
+  border-radius:8px; padding:9px 10px; font-size:14px; }
+.row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.drop { border:1.5px dashed #3a414d; border-radius:10px; padding:22px 12px; text-align:center; cursor:pointer;
+  background:var(--panel2); transition:.15s; }
+.drop:hover, .drop.over { border-color:var(--teal); background:#18262a; }
+.drop .big { font-weight:700; } .drop .small { color:var(--sub); font-size:12px; }
+.seg { display:flex; background:var(--panel2); border:1px solid var(--line); border-radius:9px; padding:3px; }
+.seg button { flex:1; background:none; border:0; color:var(--sub); padding:7px; border-radius:7px; cursor:pointer; font-weight:700; }
+.seg button.on { background:var(--teal); color:#062824; }
+.checks { display:flex; gap:16px; margin-top:12px; color:var(--sub); font-size:13px; }
+.btn { width:100%; margin-top:16px; background:var(--teal); color:#062824; font-weight:800; border:0; border-radius:10px;
+  padding:12px; font-size:15px; cursor:pointer; letter-spacing:.04em; }
+.btn:disabled { opacity:.5; cursor:default; }
+.btn.ghost { background:transparent; color:var(--sub); border:1px solid var(--line); font-weight:600; font-size:13px; padding:9px; margin-top:8px; }
+.hint { color:var(--sub); font-size:12px; margin-top:6px; }
+input[type=search] { width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--ink);
+  border-radius:8px; padding:9px 10px; font-size:14px; margin-top:12px; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.chips button { background:var(--panel2); border:1px solid var(--line); color:var(--sub); border-radius:999px;
+  padding:5px 11px; font-size:12.5px; font-weight:700; cursor:pointer; }
+.chips button.on { background:var(--teal); border-color:var(--teal); color:#062824; }
+.chips button span { opacity:.7; font-weight:600; margin-left:3px; }
+.exlist { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; max-height:292px; overflow:auto; padding-right:2px; }
+.exlist button { text-align:left; background:var(--panel2); border:1px solid var(--line); color:var(--ink);
+  border-radius:9px; padding:8px 10px; cursor:pointer; font-size:13px; font-weight:700; line-height:1.35; }
+.exlist button small { display:block; color:var(--sub); font-weight:500; font-size:11px; margin-top:2px; }
+.exlist button.on { border-color:var(--teal); background:#18262a; box-shadow:inset 0 0 0 1px var(--teal); }
+.exlist button:focus-visible, .chips button:focus-visible { outline:2px solid var(--teal); outline-offset:1px; }
+.exlist .none { grid-column:1 / -1; color:var(--sub); font-size:12.5px; padding:10px 2px; }
+.exlist h3 { grid-column:1 / -1; margin:6px 0 0; font-size:11.5px; color:var(--sub); letter-spacing:.06em; }
+.progress { height:6px; background:var(--panel2); border-radius:6px; overflow:hidden; margin:10px 0 4px; }
+.progress div { height:100%; width:0; background:linear-gradient(90deg,var(--teal),var(--orange)); transition:width .3s; }
+#status { color:var(--sub); font-size:12px; min-height:18px; }
+.result { display:none; }
+video { width:100%; max-height:70vh; background:#000; border-radius:10px; display:block; }
+.kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:14px 0; }
+@media (max-width: 600px) { .kpis { grid-template-columns:repeat(2,1fr); } }
+.kpi { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+.kpi .l { color:var(--sub); font-size:11px; } .kpi .v { font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; }
+.links { display:flex; flex-wrap:wrap; gap:8px; }
+.links a { color:var(--ink); text-decoration:none; background:var(--panel2); border:1px solid var(--line);
+  padding:7px 12px; border-radius:8px; font-size:13px; }
+.links a:hover { border-color:var(--teal); }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px; }
+@media (max-width: 700px) { .cols { grid-template-columns:1fr; } }
+ul.fb { list-style:none; padding:0; margin:0; } ul.fb li { padding:7px 0; border-bottom:1px dashed var(--line); font-size:13px; }
+ul.fb.good li:before { content:"✓ "; color:var(--teal); font-weight:900; }
+ul.fb.lost li:before { content:"! "; color:var(--mag); font-weight:900; }
+.ev { color:var(--sub); font-size:12px; display:block; }
+.warn { background:#2a2110; border:1px solid #5c4613; color:#ffd27a; border-radius:8px; padding:8px 10px; font-size:12px; margin-top:8px; }
+.empty { color:var(--sub); text-align:center; padding:60px 20px; }
+.empty b { color:var(--ink); }
+.reps { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.reps span { padding:2px 9px; border-radius:10px; font-weight:800; font-size:12px; color:#0b0d10; }
+</style>
+</head>
+<body>
+<header><div class="logo">FORM<b>LENS</b></div><div class="tag">単眼カメラ筋トレフォーム解析 — HUD 動画 + 分析レポート</div></header>
+<main>
+  <section class="card">
+    <h2>1. 動画</h2>
+    <div class="drop" id="drop"><div class="big" id="fname">動画をドロップ / クリックして選択</div>
+      <div class="small">mp4 / mov — カメラを固定し推奨アングルから撮影</div></div>
+    <input type="file" id="file" accept="video/*" hidden>
+
+    <h2 style="margin-top:20px">2. 種目</h2>
+    <div class="seg" id="mode"><button data-v="auto" class="on">自動判定</button><button data-v="manual">手動選択</button></div>
+    <div id="manual" style="display:none">
+      <input type="search" id="exq" placeholder="種目名で検索（例: デッド、カール、プランク）" aria-label="種目を検索">
+      <div class="chips" id="parts" role="tablist" aria-label="部位"></div>
+      <div class="exlist" id="exlist" role="listbox" aria-label="種目"></div>
+      <div class="hint" id="exhint"></div>
+    </div>
+
+    <h2 style="margin-top:20px">3. キャリブレーション（任意）</h2>
+    <div class="row">
+      <div><label>身長 (cm)</label><input type="number" id="height" placeholder="例: 172" min="100" max="230"></div>
+      <div><label>セット番号</label><input type="number" id="set" value="1" min="1" max="20"></div>
+    </div>
+    <div class="row">
+      <div><label>基準長の部位</label><select id="refseg"><option value="">なし</option>
+        <option value="shank">下腿（膝〜足首）</option><option value="thigh">大腿（股関節〜膝）</option>
+        <option value="trunk">体幹（股関節〜肩）</option><option value="upper_arm">上腕</option>
+        <option value="forearm">前腕</option></select></div>
+      <div><label>実測長 (cm)</label><input type="number" id="refcm" placeholder="例: 42"></div>
+    </div>
+    <div class="hint">身長も基準長も未入力の場合は標準体格（170cm）比で推定します。</div>
+    <div class="checks"><label><input type="checkbox" id="pdf" checked> PDF 出力</label>
+      <label><input type="checkbox" id="ghost" checked> ゴースト表示</label></div>
+    <button class="btn" id="go" disabled>解析を開始</button>
+    <button class="btn ghost" id="demo">動画なしで試す（合成データのデモ）</button>
+    <div class="progress"><div id="bar"></div></div>
+    <div id="status"></div>
+  </section>
+
+  <section>
+    <div class="card empty" id="empty"><b>解析結果がここに表示されます</b><br>
+      HUD オーバーレイ動画・レップ別スコア・速度低下率・改善点をまとめて確認できます。</div>
+    <div class="card result" id="result">
+      <video id="video" controls playsinline></video>
+      <div class="kpis" id="kpis"></div>
+      <div class="links" id="links"></div>
+      <div id="warns"></div>
+      <div class="cols">
+        <div><h2>GOOD POINTS</h2><ul class="fb good" id="good"></ul></div>
+        <div><h2>LOST POINTS</h2><ul class="fb lost" id="lost"></ul></div>
+      </div>
+      <h2 style="margin-top:14px">次セットへのアドバイス</h2><ol id="advice" style="margin:0;padding-left:20px;font-size:13px"></ol>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let exercises = [], mode = "auto", file = null;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const col = (s) => s >= 80 ? "var(--teal)" : s >= 60 ? "var(--amber)" : "var(--mag)";
+let part = "all", selected = "";
+
+// the report's 「次のセットへ」 links back here: /?set=<n>&exercise=<key>
+const query = new URLSearchParams(location.search);
+if (parseInt(query.get("set")) >= 1) $("set").value = Math.min(20, parseInt(query.get("set")));
+fetch("/api/exercises").then(r => {
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}).then(list => {
+  exercises = list;
+  selected = list[0]?.key || "";
+  const want = list.find(e => e.key === query.get("exercise"));
+  if (want) { selected = want.key; part = want.body_part; setMode("manual"); }
+  renderParts(); renderExercises();
+}).catch(() => {
+  status("エラー: 種目一覧の取得に失敗しました", 0);
+});
+function partList() {
+  const seen = new Map();
+  for (const e of exercises) seen.set(e.body_part, [e.body_part_ja || e.body_part, (seen.get(e.body_part)?.[1] || 0) + 1]);
+  return [["all", ["すべて", exercises.length]], ...seen];
+}
+function renderParts() {
+  $("parts").innerHTML = partList().map(([k, [name, n]]) =>
+    `<button type="button" role="tab" data-p="${k}" aria-selected="${k === part}" class="${k === part ? "on" : ""}">${esc(name)}<span>${n}</span></button>`).join("");
+}
+function matches(e, q) {
+  if (!q) return true;
+  const hay = `${e.name_ja} ${e.name} ${e.key} ${e.body_part_ja} ${(e.variants || []).join(" ")}`.toLowerCase();
+  return q.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+}
+function renderExercises() {
+  const q = $("exq").value.trim();
+  // a search looks through every body part
+  const list = exercises.filter(e => (q || part === "all" || e.body_part === part) && matches(e, q));
+  let html = "", last = "";
+  for (const e of list) {
+    if ((q || part === "all") && e.body_part !== last) { html += `<h3>${esc(e.body_part_ja)}</h3>`; last = e.body_part; }
+    html += `<button type="button" role="option" data-k="${e.key}" aria-selected="${e.key === selected}" class="${e.key === selected ? "on" : ""}">`
+      + `${esc(e.name_ja)}<small>${esc(e.camera_ja)}${e.mode === "isometric" ? "・静止保持" : ""}</small></button>`;
+  }
+  $("exlist").innerHTML = html || `<div class="none">該当する種目がありません</div>`;
+  hint();
+}
+function hint() {
+  const e = exercises.find(x => x.key === selected);
+  $("exhint").textContent = e ? `${e.name_ja} — 推奨アングル: ${e.camera_ja}${e.mode === "isometric" ? "（アイソメトリック）" : ""} — ${e.description}` : "";
+}
+$("parts").onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; part = b.dataset.p; renderParts(); renderExercises(); };
+$("exlist").onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; selected = b.dataset.k; renderExercises(); };
+$("exq").oninput = renderExercises;
+function setMode(m) {
+  mode = m;
+  [...$("mode").children].forEach(b => b.classList.toggle("on", b.dataset.v === mode));
+  $("manual").style.display = mode === "manual" ? "block" : "none";
+}
+$("mode").onclick = (ev) => { if (ev.target.dataset.v) setMode(ev.target.dataset.v); };
+const drop = $("drop");
+drop.onclick = () => $("file").click();
+$("file").onchange = (e) => setFile(e.target.files[0]);
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); setFile(e.dataTransfer.files[0]); };
+function setFile(f) { if (!f) return; file = f; $("fname").textContent = f.name; $("go").disabled = false; }
+
+let pollTimer = null, pollSeq = 0;
+function resetButtons() { $("go").disabled = !file; $("demo").disabled = false; }
+async function parseError(r) {
+  const text = await r.text();
+  try {
+    const data = JSON.parse(text);
+    if (typeof data?.detail === "string") return data.detail;
+    if (Array.isArray(data?.detail)) return data.detail.map(d => d?.msg || JSON.stringify(d)).join(", ");
+    if (typeof data?.error === "string") return data.error;
+  } catch (_) {}
+  return text || `HTTP ${r.status}`;
+}
+
+async function start(demo) {
+  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+  const seq = ++pollSeq;
+  const vid = $("video");
+  vid.pause();
+  vid.removeAttribute("src");
+  vid.load();
+  const fd = new FormData();
+  if (!demo) fd.append("file", file);
+  const ex = mode === "manual" ? selected : "auto";
+  fd.append("exercise", ex);
+  if ($("height").value) fd.append("height_cm", $("height").value);
+  if ($("refseg").value && $("refcm").value) { fd.append("ref_segment", $("refseg").value); fd.append("ref_cm", $("refcm").value); }
+  fd.append("set_number", $("set").value || 1);
+  fd.append("pdf", $("pdf").checked); fd.append("ghost", $("ghost").checked);
+  if (demo) fd.append("demo", mode === "manual" ? ex : "squat");
+  $("go").disabled = true; $("demo").disabled = true;
+  status("アップロード中…", 0.01);
+  try {
+    const r = await fetch("/api/analyze", {method:"POST", body:fd});
+    if (!r.ok) {
+      status("エラー: " + (await parseError(r)), 0);
+      resetButtons();
+      return;
+    }
+    const data = await r.json();
+    if (!data?.job_id) {
+      status("エラー: ジョブ ID を取得できませんでした", 0);
+      resetButtons();
+      return;
+    }
+    poll(data.job_id, seq);
+  } catch (_) {
+    status("エラー: サーバーとの通信に失敗しました", 0);
+    resetButtons();
+  }
+}
+$("go").onclick = () => start(false);
+$("demo").onclick = () => start(true);
+function status(msg, p) { $("status").textContent = msg; $("bar").style.width = `${Math.round((p || 0) * 100)}%`; }
+async function poll(id, seq = pollSeq) {
+  if (seq !== pollSeq) return;
+  try {
+    const r = await fetch(`/api/jobs/${id}`);
+    if (seq !== pollSeq) return;
+    if (!r.ok) {
+      const msg = r.status === 404
+        ? "ジョブが見つかりません（サーバーが再起動された可能性があります）"
+        : await parseError(r);
+      status("エラー: " + msg, 0);
+      resetButtons();
+      return;
+    }
+    const j = await r.json();
+    if (seq !== pollSeq) return;
+    const label = {queued:"待機中", running:"解析中"}[j.status] || j.status;
+    status(`${label} — ${j.message || ""}`, j.progress);
+    if (j.status === "done") { show(j); resetButtons(); return; }
+    if (j.status === "error") { status("エラー: " + (j.error || j.message || "解析に失敗しました"), 0); resetButtons(); return; }
+    pollTimer = setTimeout(() => poll(id, seq), 800);
+  } catch (_) {
+    if (seq !== pollSeq) return;
+    status("エラー: サーバーとの通信に失敗しました", 0);
+    resetButtons();
+  }
+}
+function show(j) {
+  const res = j.result, s = res.summary, iso = res.exercise.mode === "isometric";
+  $("empty").style.display = "none"; $("result").style.display = "block";
+  if (j.files.video) { $("video").src = j.files.video + "?t=" + Date.now(); }
+  // the variation is shown only when it says more than the exercise name
+  const norm = (t) => String(t || "").replace(/[\s・/／]/g, "");
+  const vary = norm(res.exercise.name_ja).includes(norm(res.variant.label_ja)) ? "" : res.variant.label_ja;
+  const k = [["種目", `${esc(res.exercise.name_ja)}${vary ? `<div style="font-size:12px;color:var(--sub)">${esc(vary)}</div>` : ""}`],
+    ["総合スコア", `<span style="color:${col(s.score_avg)}">${s.score_avg ?? "—"}</span>`],
+    iso ? ["保持時間", `${s.hold_s}s`] : ["レップ", s.n_units],
+    iso ? ["スコア低下", `${s.score_drop ?? 0}`] : ["速度低下率", `${s.velocity_loss_pct ?? 0}%`]];
+  $("kpis").innerHTML = k.map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join("")
+    + `<div style="grid-column:1/-1" class="reps">${s.scores.map((x, i) => `<span style="background:${col(x)}">${iso ? "S" : "R"}${i + 1} ${Math.round(x)}</span>`).join("")}</div>`;
+  const names = {video:"HUD 動画 (MP4)", html:"レポート (HTML)", pdf:"レポート (PDF)", json:"解析データ (JSON)"};
+  $("links").innerHTML = Object.entries(j.files).map(([key, url]) => `<a href="${url}" target="_blank" ${key === "video" ? "download" : ""}>${names[key]}</a>`).join("");
+  $("warns").innerHTML = (res.warnings || []).map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join("");
+  $("good").innerHTML = s.good_points.map(g => `<li>${esc(g.text)}</li>`).join("") || "<li>—</li>";
+  $("lost").innerHTML = s.lost_points.map(l => `<li><b>${esc(l.label)}</b>：${esc(l.text)}<span class="ev">${esc(l.evidence)}</span></li>`).join("") || "<li>減点なし</li>";
+  $("advice").innerHTML = s.advice.map(a => `<li>${esc(a)}</li>`).join("");
+  status(`完了（${j.elapsed_s}s）`, 1);
+}
+</script>
+</body>
+</html>

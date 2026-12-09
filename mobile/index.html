@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e14">
+<meta name="description" content="筋トレの記録と AI フォーム解析がひとつに。スマホだけで完結・オフライン対応。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FormLens">
+<title>FormLens</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="assets/icons/icon-512.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<!-- ======================= training log: four tabs ======================= -->
+<div id="shell" class="shell">
+  <main id="views" class="views">
+    <section id="view-home" class="view" data-view="home" aria-label="ホーム"></section>
+    <section id="view-record" class="view" data-view="record" aria-label="記録・撮影" hidden></section>
+    <section id="view-history" class="view" data-view="history" aria-label="履歴・分析" hidden></section>
+    <section id="view-settings" class="view" data-view="settings" aria-label="設定" hidden></section>
+  </main>
+  <button id="timerDock" class="timer-dock" type="button" hidden aria-label="インターバルタイマー">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l2.5 2M9.5 2.5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <b id="timerDockTime">0:00</b>
+  </button>
+  <nav id="tabbar" class="tabbar" role="tablist" aria-label="メインメニュー">
+    <button type="button" role="tab" data-tab="home" aria-selected="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+      <span>ホーム</span></button>
+    <button type="button" role="tab" data-tab="record" aria-selected="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6M6.5 6.5v11M17.5 6.5v11M21 9v6M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>記録・撮影</span></button>
+    <button type="button" role="tab" data-tab="history" aria-selected="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l3.5-4 3 2.5L19 8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>履歴・分析</span></button>
+    <button type="button" role="tab" data-tab="settings" aria-selected="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>
+      <span>設定</span></button>
+  </nav>
+</div>
+
+<!-- ======================= AI camera (full-screen overlay) ======================= -->
+<div id="capture" class="capture" hidden>
+  <header class="top">
+    <button id="capBack" class="ghost small" type="button" aria-label="記録画面に戻る">← 記録</button>
+    <span id="exChip" class="chip"></span>
+    <span id="status" class="status" role="status" aria-live="polite"></span>
+  </header>
+
+  <main class="stage" id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="view" aria-label="ライブ解析ビュー"></canvas>
+    <div id="intro" class="intro">
+      <div id="introArt" class="intro-art"></div>
+      <h1>カメラを固定して、<br>全身が映る位置へ</h1>
+      <p id="introHint">スマホを三脚やベンチに立ててください。映像は端末の外に送信されません。</p>
+      <button id="btnCamera" class="primary big" type="button">カメラを起動</button>
+      <div class="intro-alt">
+        <button id="btnFile" class="ghost" type="button">動画ファイルで解析</button>
+        <button id="btnDemo" class="ghost" type="button">デモで試す</button>
+      </div>
+      <input id="fileInput" type="file" accept="video/*" hidden>
+      <p id="installHint" class="hint" hidden></p>
+    </div>
+  </main>
+
+  <nav class="controls" aria-label="撮影コントロール">
+    <button id="btnFlip" class="ctl" type="button" aria-label="カメラ切替" title="フロント/リア切替">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-2h6l2 2h3v12H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 13a3 3 0 0 0 5.6 1.5M15 11a3 3 0 0 0-5.6-1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14.6 16.2v-1.7h1.7M9.4 7.8v1.7H7.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>切替</span>
+    </button>
+    <button id="btnSound" class="ctl" type="button" aria-label="音声フィードバック">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10z" fill="currentColor"/><path id="soundWaves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span id="soundLabel">ビープ</span>
+    </button>
+    <button id="btnRec" class="rec" type="button" aria-label="撮影開始"><span class="dot"></span><span class="lbl" id="recLabel">開始</span></button>
+    <button id="btnGhost" class="ctl" type="button" aria-label="ゴースト表示">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v6l-3 6M12 14l3 6M7 11h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="2.5 2"/></svg>
+      <span>ゴースト</span>
+    </button>
+    <button id="btnSettings" class="ctl" type="button" aria-label="撮影設定">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      <span>設定</span>
+    </button>
+  </nav>
+</div>
+
+<!-- generic bottom sheet: day detail, RM calculator, capture settings, restore -->
+<dialog id="sheet" class="sheet">
+  <div class="sheet-head"><h2 id="sheetTitle"></h2><button id="sheetClose" class="iconbtn" type="button" aria-label="閉じる">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+  <div id="sheetBody" class="sheet-body"></div>
+</dialog>
+
+<!-- report: one self-contained document (js/report.js); its controls are wired by capture.js -->
+<dialog id="report" class="sheet full" aria-label="セットレポート">
+  <iframe id="repFrame" title="セットレポート" sandbox="allow-same-origin allow-modals"></iframe>
+</dialog>
+<div id="safeProbe" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

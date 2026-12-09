@@ -1,0 +1,332 @@
+// End-to-end check of the training log in a real (headless) Chrome, phone-sized:
+// four tabs, IndexedDB persistence across a reload, set table, rest timer, the
+// AI camera writing a set into the table (synthetic demo), history, backup.
+//   node mobile/tests/e2e_log.mjs <base url> <chrome executable> [screenshot dir | -] [assets]
+// "assets": the server lists generated images in assets/manifest.json (squat, legs,
+// camera-ready and empty-report exist; deadlift is listed but missing) - checks that
+// the images are used and that a missing one falls back to the inline SVG.
+//   -> JSON { ok, failed: [...], checks: {...}, errors: [...] }
+// Run by tests/test_mobile_app.py (which serves mobile/ on a local port).
+import { spawn } from "node:child_process";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const [base, chrome, outArg, mode] = process.argv.slice(2);
+const outDir = outArg && outArg !== "-" ? outArg : "";
+const withAssets = mode === "assets";
+if (!base || !chrome) { console.error("usage: e2e_log.mjs <base url> <chrome> [screenshot dir]"); process.exit(2); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const profile = mkdtempSync(join(tmpdir(), "formlens-e2e-"));
+if (outDir) mkdirSync(outDir, { recursive: true });
+
+const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
+  "--no-default-browser-check", "--disable-gpu", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+const port = await new Promise((ok, fail) => {
+  let buf = "";
+  const timer = setTimeout(() => fail(new Error("Chrome did not start")), 30000);
+  proc.stderr.on("data", (d) => {
+    buf += d;
+    const m = buf.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//);
+    if (m) { clearTimeout(timer); ok(Number(m[1])); }
+  });
+  proc.on("exit", () => fail(new Error("Chrome exited: " + buf.slice(-400))));
+});
+
+const checks = {}, failed = [], errors = [];
+const check = (name, cond, info = "") => { checks[name] = !!cond; if (!cond) failed.push(info ? `${name}: ${info}` : name); };
+let ws;
+try {
+  let page;
+  for (let i = 0; i < 40 && !page; i++) {
+    page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
+    if (!page) await sleep(250);
+  }
+  ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r, f) => { ws.addEventListener("open", r); ws.addEventListener("error", f); });
+  let id = 0;
+  let offlineMode = false;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id && pending.has(d.id)) { pending.get(d.id)(d.result ?? { error: d.error }); pending.delete(d.id); }
+    if (d.method === "Runtime.exceptionThrown") errors.push(String(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 400));
+    if (d.method === "Log.entryAdded" && d.params.entry.level === "error") {
+      const e = d.params.entry;
+      if (withAssets && /deadlift\.png/.test(e.url || "")) return;          // the image that is listed but missing (on purpose)
+      if (offlineMode && /ERR_INTERNET_DISCONNECTED|Failed to fetch|network/i.test(e.text || "")) return;
+      errors.push(`${e.text} ${e.url || ""}`.slice(0, 300));
+    }
+  });
+  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async (expr) => {
+    const r = await send("Runtime.evaluate", { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(`page: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}\n  in: ${expr.slice(0, 200)}`);
+    return r.result?.value;
+  };
+  const until = async (expr, ms = 8000, step = 150) => {
+    for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(step)) if (await ev(`return !!(${expr})`)) return true;
+    return false;
+  };
+  const shot = async (name) => {
+    if (!outDir) return;
+    await sleep(250);
+    const r = await send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(join(outDir, `${name}.png`), Buffer.from(r.data, "base64"));
+  };
+  // helpers that live in the page
+  const HELPERS = `
+    window.q = (s, r = document) => r.querySelector(s);
+    window.qa = (s, r = document) => [...r.querySelectorAll(s)];
+    window.V = (tab) => document.getElementById("view-" + tab);
+    window.type = (el, v) => { el.focus(); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
+    window.tab = (t) => q('#tabbar [data-tab="' + t + '"]').click();
+    window.rows = () => qa("#view-record .setrow");
+    window.F = window.__formlens;
+    window.confirm = () => true;
+    window.tick = () => new Promise((r) => setTimeout(r, 60));`;
+  const open = async (url) => {
+    await send("Page.navigate", { url });
+    if (!(await until("window.__formlens && document.querySelector('#view-home h1')", 20000))) throw new Error("app did not boot");
+    await ev(HELPERS);
+  };
+
+  await send("Runtime.enable"); await send("Page.enable"); await send("Log.enable"); await send("DOM.enable"); await send("Network.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await open(base);
+
+  // ---- shell: four tabs, home dashboard -----------------------------------
+  const shell = await ev(`return { tabs: qa("#tabbar [data-tab]").map((b) => b.textContent.trim()), home: !V("home").hidden,
+    persistent: F.store.persistent, days: qa("#view-home .day").length, quick: qa("#view-home .qbtn").map((b) => b.textContent.trim()),
+    chart: !!q("#view-home svg.chart"), total: q("[data-total-days]").textContent, bg: getComputedStyle(document.body).backgroundColor }`);
+  check("four_tabs", shell.tabs.join("|") === "ホーム|記録・撮影|履歴・分析|設定", shell.tabs.join("|"));
+  check("indexeddb", shell.persistent);
+  check("home_dashboard", shell.home && shell.days >= 28 && shell.chart && shell.total === "0" && shell.quick.length === 2, JSON.stringify(shell));
+  check("dark_theme", shell.bg === "rgb(10, 14, 20)", shell.bg);
+  await shot("01_home_empty");
+
+  // RM calculator: 100 kg x 5 -> 116.7 (Epley), % table 100..50
+  await ev(`q('#view-home [data-act="rm"]').click(); await tick(); type(q("#rmW"), "100"); type(q("#rmR"), "5");`);
+  const rm = await ev(`return { open: q("#sheet").open, one: q(".rm-out b").textContent, rows: qa("table.pct tbody tr").length, r90: qa("table.pct tbody tr")[2].textContent }`);
+  check("rm_calculator", rm.open && rm.one.startsWith("116.7") && rm.rows === 11 && rm.r90.includes("105.0"), JSON.stringify(rm));
+  await shot("02_rm");
+  await ev(`q("#sheetClose").click()`);
+
+  // ---- record: picker -> workout ------------------------------------------
+  await ev(`tab("record"); await tick();`);
+  const pick = await ev(`const n = {}; for (const p of qa("#view-record .part").map((b) => b.dataset.part)) { q('#view-record .part[data-part="' + p + '"]').click(); await tick(); n[p] = qa("#view-record .excard").length; }
+    q('#view-record .part[data-part="legs"]').click(); await tick();
+    return { parts: Object.keys(n), total: Object.values(n).reduce((a, b) => a + b, 0), badges: qa("#view-record .excard .badge").length,
+      art: qa("#view-record .excard .pic svg, #view-record .excard .pic img").length, maps: qa("#view-record .part .pic svg, #view-record .part .pic img").length }`);
+  check("picker", pick.parts.length === 6 && pick.total === 36 && pick.maps === 6 && pick.badges >= pick.art && pick.art > 0, JSON.stringify(pick));
+  await shot("03_picker");
+  if (withAssets) {
+    await until(`q('#view-record .excard[data-ex="squat"] .pic img')?.naturalWidth > 0 && q('#view-record .excard[data-ex="deadlift"] .pic svg')`);
+    const im = await ev(`return { squat: q('#view-record .excard[data-ex="squat"] .pic img')?.naturalWidth > 0, missing: !!q('#view-record .excard[data-ex="deadlift"] .pic svg') && !q('#view-record .excard[data-ex="deadlift"] .pic img'),
+      other: !!q('#view-record .excard[data-ex="lunge"] .pic svg'), legs: !!q('#view-record .part[data-part="legs"] .pic img'), chest: !!q('#view-record .part[data-part="chest"] .pic svg') }`);
+    check("asset_images_with_fallback", im.squat && im.missing && im.other && im.legs && im.chest, JSON.stringify(im));
+  } else {
+    check("svg_fallback_without_assets", await ev(`return qa("#view-record img").length === 0`));
+  }
+
+  await ev(`q('#view-record .excard[data-ex="squat"]').click(); await tick(); await tick();`);
+  await until(`rows().length === 1`);
+  await ev(`type(q('[data-f="weight"]', rows()[0]), "60"); type(q('[data-f="reps"]', rows()[0]), "8"); await tick();`);
+  const r1 = await ev(`return { e1: q("[data-e1]", rows()[0]).textContent, done: rows()[0].classList.contains("done"), pr: q("[data-pr]").textContent, cta: q("[data-cta-set]").textContent,
+    head: q("#view-record .whead h1").textContent }`);
+  check("set_row_e1rm", r1.e1 === "76.0" && r1.done && r1.pr.includes("60 kg") && r1.pr.includes("76.0"), JSON.stringify(r1));
+  // new row inherits the weight; +2.5 kg fine adjustment; copy a row; delete a row
+  await ev(`q('#view-record [data-act="add"]').click(); await tick(); await tick();`);
+  await until(`rows().length === 2`);
+  const r2 = await ev(`const w0 = q('[data-f="weight"]', rows()[1]).value; q('[data-act="inc"]', rows()[1]).click(); await tick();
+    const w1 = q('[data-f="weight"]', rows()[1]).value; type(q('[data-f="reps"]', rows()[1]), "5"); await tick();
+    q('[data-act="copy"]', rows()[1]).click(); await tick(); await tick();
+    return { w0, w1, n: rows().length, w3: q('[data-f="weight"]', rows()[2])?.value, reps3: q('[data-f="reps"]', rows()[2])?.value, stored: F.store.sets.length }`);
+  check("inherit_step_copy", r2.w0 === "60" && r2.w1 === "62.5" && r2.n === 3 && r2.w3 === "62.5" && r2.reps3 === "5" && r2.stored === 3, JSON.stringify(r2));
+  await ev(`q('[data-f="assisted"]', rows()[2]).click(); type(q('[data-f="memo"]', rows()[2]), "ラスト粘った"); await tick();`);
+  // kg <-> lbs is a display unit: 62.5 kg = 137.8 lb, stored weight unchanged
+  const lb = await ev(`q('#view-record [data-unit="lbs"]').click(); await tick(); const shown = q('[data-f="weight"]', rows()[1]).value; const kg = F.store.sets.map((s) => s.weightKg).sort().join(",");
+    q('#view-record [data-unit="kg"]').click(); await tick(); return { shown, kg, back: q('[data-f="weight"]', rows()[1]).value }`);
+  check("kg_lbs", lb.shown === "137.8" && lb.kg === "60,62.5,62.5" && lb.back === "62.5", JSON.stringify(lb));
+
+  // ---- rest timer -----------------------------------------------------------
+  const tm = await ev(`q('#view-record [data-timer-sec="90"]').click(); await tick(); q('#view-record [data-timer-act="toggle"]').click(); await tick();
+    const a = { running: F.timer.running, sec: F.settings.timerSec, text: q("[data-timer-time]").textContent, presets: qa("[data-timer-sec]").map((b) => b.dataset.timerSec).join(",") };
+    tab("home"); await new Promise((r) => setTimeout(r, 400)); a.dock = !q("#timerDock").hidden; a.dockText = q("#timerDockTime").textContent; q("#timerDock").click(); await tick();
+    a.backToWorkout = !V("record").hidden && !!q("#view-record .timer");
+    q('#view-record [data-timer-act="toggle"]').click(); await tick(); a.paused = F.timer.paused;
+    q('#view-record [data-timer-act="reset"]').click(); await tick(); a.idle = !F.timer.active; return a`);
+  check("timer_controls", tm.running && tm.sec === 90 && /^1:(30|29)$/.test(tm.text) && tm.presets === "60,90,120,180,240" && tm.dock && tm.backToWorkout && tm.paused && tm.idle, JSON.stringify(tm));
+  // completion: beep + vibration + toast
+  const fin = await ev(`window.__vib = null; navigator.vibrate = (p) => { window.__vib = p; return true; }; let tones = 0; const t0 = F.app;
+    const fb = (await import("./js/core.js")).feedback; const orig = fb._tone.bind(fb); fb._tone = (...a) => { tones++; return orig(...a); };
+    type(q("[data-timer-custom]"), "2"); q('#view-record [data-timer-act="custom"]').click(); await tick(); const refused = F.settings.timerSec; tones = 0;
+    F.timer.start(1); await new Promise((r) => setTimeout(r, 1700));
+    return { refused, tones, vib: window.__vib, toast: q("#toast").textContent, toastShown: !q("#toast").hidden, active: F.timer.active }`);
+  check("timer_done_signal", fin.refused === 90 && fin.tones === 3 && Array.isArray(fin.vib) && fin.toast.includes("インターバル終了") && !fin.active, JSON.stringify(fin));
+  await ev(`q('#view-record [data-timer-sec="120"]').click(); await tick();`);
+  await shot("04_workout");
+
+  // ---- AI camera -> active row (synthetic demo set) ------------------------
+  await ev(`q('#view-record [data-act="add"]').click(); await tick(); await tick();`);
+  await until(`rows().length === 4`);
+  await ev(`q('#view-record [data-act="camera"]').click(); await tick();`);
+  const cap = await ev(`return { open: !q("#capture").hidden, chip: q("#exChip").textContent, intro: !q("#intro").hidden, art: !!q("#introArt svg, #introArt img") }`);
+  check("capture_overlay", cap.open && cap.chip.includes("スクワット") && cap.chip.includes("セット 4") && cap.intro && cap.art, JSON.stringify(cap));
+  if (withAssets) check("asset_images_in_workout_and_camera", await ev(`return !!q("#introArt img") && !!q("#view-record .whead .pic img")`));
+  await shot("05_capture");
+  await ev(`q("#btnDemo").click()`);
+  await until(`F.app.session`, 15000);
+  check("timer_reset_on_start", await ev(`return !F.timer.active`));
+  const reported = await until(`q("#report").open`, 150000, 500);
+  check("demo_finished", reported);
+  await sleep(600);
+  const cam = await ev(`const s = F.store.sets.filter((x) => x.exercise === "squat").sort((a, b) => a.order - b.order); const f = s[3];
+    const rep = f.reportId ? await F.store.getReport(f.reportId) : null; const doc = q("#repFrame").contentDocument;
+    return { n: s.length, reps: f.reps, units: F.app.result.units.length, score: f.score, avg: F.app.result.summary.scoreAvg, vel: f.bestVel, memo: f.memo, source: f.source, demo: f.demo,
+      weight: f.weightKg, nextWeight: s[4]?.weightKg, nextDone: s[4]?.reps, report: !!rep?.result?.units?.length, timer: F.timer.running, left: Math.round(F.timer.remainingMs() / 1000),
+      next: q('[data-act="next"] small', doc)?.textContent, active: F.record.activeId === s[4]?.id }`);
+  check("camera_fills_row", cam.n === 5 && cam.reps === cam.units && cam.reps > 0 && Math.abs(cam.score - cam.avg) < 0.06 && cam.vel > 0 && cam.source === "demo" && cam.demo && cam.report, JSON.stringify(cam));
+  check("camera_next_row_and_timer", cam.weight === 62.5 && cam.nextWeight === 62.5 && cam.nextDone == null && cam.active && cam.timer && cam.left > 100 && cam.left <= 120 && /5/.test(cam.next || ""), JSON.stringify(cam));
+  await shot("06_report");
+  if (withAssets) {
+    await until(`q(".head-art img", q("#repFrame").contentDocument)?.naturalWidth > 0`, 4000);
+    check("asset_image_in_report", await ev(`const im = q(".head-art img", q("#repFrame").contentDocument); return !!im && im.naturalWidth > 0 && im.getAttribute("src").endsWith("assets/body_parts/legs.png")`));
+  }
+  await ev(`q('[data-act="next"]', q("#repFrame").contentDocument).click(); await tick();`);
+  await sleep(500);
+  const after = await ev(`return { capture: q("#capture").hidden, record: !V("record").hidden, n: rows().length, reps4: q('[data-f="reps"]', rows()[3]).value, sc: q("[data-sc]", rows()[3]).textContent,
+    scBtn: q("[data-sc]", rows()[3]).tagName, demoTag: !!q(".tags .badge", rows()[3]), active: rows()[4].classList.contains("active"), cta: q("[data-cta-set]").textContent, timer: q("#view-record .timer").classList.contains("running") }`);
+  check("back_on_workout", after.capture && after.record && after.n === 5 && Number(after.reps4) === cam.reps && after.scBtn === "BUTTON" && after.demoTag && after.active && after.cta === "セット 5" && after.timer, JSON.stringify(after));
+  await shot("07_workout_after_camera");
+  await ev(`F.timer.reset(); q('[data-act="report"]', rows()[3]).click();`);
+  await until(`q("#report").open`);
+  await sleep(500);
+  const stored = await ev(`const doc = q("#repFrame").contentDocument; const a = { acts: qa("[data-act]", doc).map((b) => b.dataset.act), title: q("h1", doc)?.textContent };
+    q('[data-act="close"]', doc).click(); await tick(); a.closed = !q("#report").open; a.stay = !V("record").hidden && q("#capture").hidden; return a`);
+  check("stored_report", stored.acts.includes("close") && !stored.acts.includes("next") && !stored.acts.includes("retake") && stored.closed && stored.stay, JSON.stringify(stored));
+
+  // ---- isometric exercise: the hold time is logged instead of reps ------------
+  await ev(`F.go("record", { exercise: "plank", date: null }); await tick(); await tick();`);
+  await until(`rows().length === 1`);
+  const isoHead = await ev(`return q("#view-record .sets-head").textContent`);
+  await ev(`q('#view-record [data-act="camera"]').click(); await tick(); q("#btnDemo").click();`);
+  check("isometric_demo_finished", await until(`q("#report").open`, 150000, 500));
+  await sleep(600);
+  const iso = await ev(`const s = F.store.sets.filter((x) => x.exercise === "plank").sort((a, b) => a.order - b.order)[0];
+    const a = { reps: s.reps, hold: s.holdS, resHold: F.app.result.summary.holdS, score: s.score, report: !!s.reportId };
+    q('[data-act="close"]', q("#repFrame").contentDocument).click(); await new Promise((r) => setTimeout(r, 500));
+    a.value = q('[data-f="hold"]', rows()[0]).value; a.e1 = q("[data-e1]", rows()[0]).textContent; a.done = rows()[0].classList.contains("done"); a.n = rows().length;
+    a.pr = q("[data-pr]").textContent; F.timer.reset(); return a`);
+  check("isometric_hold_logged", isoHead.includes("秒") && iso.reps == null && iso.hold > 0 && iso.hold === Math.round(iso.resHold) && iso.report && Number(iso.value) === iso.hold
+    && iso.e1 === "—" && iso.done && iso.n === 2, JSON.stringify(iso));
+
+  // ---- a past day (for the history) + last record ---------------------------
+  await ev(`const d = new Date(); d.setDate(d.getDate() - 7); const p = (n) => String(n).padStart(2, "0"); window.past = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+    for (const [i, [w, r]] of [[55, 8], [55, 8], [55, 7]].entries()) await F.store.addSet({ exercise: "squat", date: past, order: i + 1, weightKg: w, reps: r, score: 84 + i }, { silent: true });
+    await F.store.addSet({ exercise: "bench_press", date: past, order: 1, weightKg: 40, reps: 10 }, { silent: true });
+    await F.store.addSet({ exercise: "plank", date: past, order: 1, holdS: 45 }, { silent: true });
+    F.go("record", { exercise: "bench_press", date: null }); await tick(); await tick();`);
+  await until(`rows().length === 1`);
+  const last = await ev(`const a = { title: q("#view-record .last .ttl").textContent, rows: qa("#view-record .last .rows li").map((l) => l.textContent.trim()) };
+    q('#view-record [data-act="copylast"]').click(); await tick(); await tick(); await tick();
+    a.n = rows().length; a.w = q('[data-f="weight"]', rows()[0]).value; a.ph = q('[data-f="reps"]', rows()[0]).placeholder; a.done = rows()[0].classList.contains("done");
+    q('[data-act="pick"]', rows()[0]).click(); await tick(); await tick(); a.reps = q('[data-f="reps"]', rows()[0]).value; a.done2 = rows()[0].classList.contains("done"); return a`);
+  check("last_record_copy", last.title.includes("LAST RECORD") && last.rows.length === 1 && last.rows[0].includes("40 kg × 10") && last.n === 1 && last.w === "40" && last.ph === "10" && !last.done && last.reps === "10" && last.done2, JSON.stringify(last));
+  await shot("08_last_record");
+
+  // ---- history --------------------------------------------------------------
+  await ev(`F.go("history", { exercise: "squat" }); await tick();`);
+  const hist = await ev(`const a = { ex: q("#hEx").value, now: q("[data-trend-now]").textContent, chart: !!q("#view-history svg.chart .l"), dots: qa("#view-history svg.chart .d").length,
+      legs: q('[data-week="legs"]').textContent, chest: q('[data-week="chest"]').textContent, sess: qa("#view-history .sess button").length, metrics: qa("#view-history [data-metric]").map((b) => b.textContent).join("|") };
+    q('#view-history [data-metric="weight"]').click(); await tick(); a.weight = q("[data-trend-now]").textContent;
+    q('#view-history [data-metric="volume"]').click(); await tick(); a.volume = q("[data-trend-now]").textContent;
+    q('#view-history [data-metric="score"]').click(); await tick(); a.score = q("[data-trend-now]").textContent; return a`);
+  // squat: last week 55x8 (e1RM 69.7) -> today 60x8 (76.0); assisted and demo sets do not count
+  check("history_trend", hist.ex === "squat" && hist.now.startsWith("76") && hist.chart && hist.dots === 2 && hist.weight.startsWith("62.5") && hist.volume.startsWith("1,105") && hist.score.startsWith("85")
+    && hist.metrics === "最大重量|推定1RM|総ボリューム|フォーム", JSON.stringify(hist));
+  check("history_balance_sessions", hist.legs === "3" && hist.chest === "1" && hist.sess === 2, JSON.stringify(hist));
+  await shot("09_history");
+  await ev(`qa("#view-history .sess button")[0].click(); await tick();`);
+  const day = await ev(`const a = { open: q("#sheet").open, title: q("#sheetTitle").textContent, cards: qa("#sheetBody .card").length, sets: qa("#sheetBody .dsets li").length, btn: qa("#sheetBody [data-report]").length };
+    q("#sheetBody [data-report]").click(); return a`);
+  await until(`q("#report").open`);
+  await sleep(400);
+  check("day_sheet_report", day.open && day.cards === 3 && day.sets === 6 && day.btn === 2 && await ev(`return q("#report").open && !!q("h1", q("#repFrame").contentDocument)`), JSON.stringify(day));
+  await shot("10_day_report");
+  await ev(`q('[data-act="close"]', q("#repFrame").contentDocument).click(); await tick(); q("#sheetClose").click(); await tick();`);
+
+  // ---- home with data; persistence across a reload ---------------------------
+  await ev(`tab("home"); await tick();`);
+  const homeOf = `({ month: q("[data-month-days]").textContent, total: q("[data-total-days]").textContent, on: qa("#view-home .day.on").length, today: !!q("#view-home .day.today.on"),
+    v7: q('[data-vol="7"]').textContent, v28: q('[data-vol="28"]').textContent, all: q('[data-vol="all"]').textContent, bars: qa("#view-home svg.chart .b").length, sets: F.store.sets.length })`;
+  const home = await ev(`return ${homeOf}`);
+  // today 60x8 + 62.5x5 x2 + bench 40x10 = 1505 kg; last week 55x23 + 40x10 = 1665 kg; the demo set adds nothing
+  check("home_totals", home.total === "2" && home.today && home.v7.startsWith("1.5") && home.v28 === "3.17t" && home.all === "3.17t" && home.bars === 2, JSON.stringify(home));
+  await shot("11_home");
+  await ev(`qa("#view-home .day.on").at(-1).click(); await tick();`);
+  check("calendar_day_sheet", await ev(`const ok = q("#sheet").open && qa("#sheetBody .dsets li").length > 0; q("#sheetClose").click(); return ok`));
+  await open(base);
+  const again = await ev(`return ${homeOf}`);
+  check("persists_across_reload", JSON.stringify(again) === JSON.stringify(home), JSON.stringify(again));
+
+  // ---- settings: backup -----------------------------------------------------
+  await ev(`tab("settings"); await tick(); window.__dl = []; URL.createObjectURL = (b) => { window.__dl.push(b); return "blob:x"; }; HTMLAnchorElement.prototype.click = function () { window.__name = this.download; };`);
+  await shot("12_settings");
+  const exp = await ev(`q('#view-settings [data-act="export"]').click(); await new Promise((r) => setTimeout(r, 300)); const json = JSON.parse(await __dl.at(-1).text()); const jname = __name;
+    q('#view-settings [data-act="csv"]').click(); await tick(); const csv = await __dl.at(-1).text(); const b3 = [...new Uint8Array(await __dl.at(-1).arrayBuffer()).slice(0, 3)].join(",");
+    window.__backup = JSON.stringify(json);
+    return { app: json.app, sets: json.sets.length, reports: json.reports.length, kv: json.kv.map((r) => r.key).join(","), jname, cname: __name,
+      lines: csv.trim().split("\\r\\n").length, head: csv.split("\\r\\n")[0].slice(0, 40), bom: b3 === "239,187,191", count: q("[data-count-sets]").textContent }`);
+  check("export_json_csv", exp.app === "formlens" && exp.sets === again.sets && exp.reports === 2 && exp.kv === "settings" && /^formlens_backup_\d{8}_\d{4}\.json$/.test(exp.jname)
+    && /\.csv$/.test(exp.cname) && exp.bom && exp.head.includes("date,exercise_id") && exp.lines === 1 + Number(exp.count) + 2, JSON.stringify(exp));
+  // wipe everything, then restore the file through the import dialog
+  const backupFile = join(profile, "backup.json");
+  writeFileSync(backupFile, await ev(`return window.__backup`));
+  await ev(`q('#view-settings [data-act="clear"]').click(); await tick(); q("#sheetBody [data-yes]").click(); await new Promise((r) => setTimeout(r, 400));`);
+  check("clear_all", await ev(`return F.store.sets.length === 0 && q("[data-count-sets]").textContent === "0"`));
+  const { root } = await send("DOM.getDocument", {});
+  const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: "#view-settings [data-import]" });
+  await send("DOM.setFileInputFiles", { nodeId, files: [backupFile] });
+  await until(`q("#sheet").open && q('#sheetBody [data-mode="replace"]')`);
+  await ev(`q('#sheetBody [data-mode="replace"]').click(); await new Promise((r) => setTimeout(r, 600));`);
+  await open(base);
+  const restored = await ev(`const s = F.store.sets.find((x) => x.reportId); return { home: ${homeOf}, report: !!(await F.store.getReport(s.reportId))?.result, unit: F.settings.unit, timerSec: F.settings.timerSec }`);
+  check("import_restores", JSON.stringify(restored.home) === JSON.stringify(home) && restored.report && restored.timerSec === 120, JSON.stringify(restored));
+
+  // ---- offline shell: the service worker precached the entire app --------------------
+  const sw = await ev(`if (!("serviceWorker" in navigator)) return { skip: true }; const reg = await navigator.serviceWorker.ready; const keys = await caches.keys();
+    const c = await caches.open(keys.find((k) => k.startsWith("formlens-shell-"))); const urls = (await c.keys()).map((r) => new URL(r.url).pathname);
+    return { active: !!reg.active, n: urls.length, has: ["/js/ui/record.js", "/js/data/store.js", "/js/capture.js", "/js/engine/context.js", "/js/exercises/legs_squat.js", "/assets/icons/icon-192.png"].every((u) => urls.some((x) => x.endsWith(u))) }`);
+  check("service_worker_precache", sw.skip || (sw.active && sw.has && sw.n >= 75), JSON.stringify(sw));
+  // ---- true offline reload (Network disconnected via CDP) ----------------------------
+  if (sw.skip) {
+    check("offline_reload", true);
+  } else {
+    offlineMode = true;
+    await send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+    try {
+      await open(base);
+      const off = await ev(`tab("record"); await tick(); return { sets: F.store.sets.length, parts: qa("#view-record .part").length, cards: qa("#view-record .excard").length }`);
+      check("offline_reload", off.sets === home.sets && off.parts === 6 && off.cards > 0, JSON.stringify(off));
+    } finally {
+      await send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      offlineMode = false;
+    }
+  }
+  // ---- ?demo=<exercise>: opens that workout and starts its demo set --------------
+  await open(`${base}?demo=curl`);
+  const link = await until(`F.app.session && !q("#capture").hidden && F.record.exercise === "curl" && !V("record").hidden && q("#exChip").textContent.includes("セット 1")`, 15000);
+  check("demo_link", link);
+  check("no_page_errors", errors.length === 0, errors.join(" | "));
+} catch (e) {
+  failed.push(`aborted: ${e.message}`);
+} finally {
+  try { ws?.close(); } catch (e) { /* already closed */ }
+  proc.kill();
+  await sleep(400);
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) { /* Chrome still holds a file */ }
+}
+console.log(JSON.stringify({ ok: failed.length === 0, failed, checks, errors }, null, 1));
+process.exit(failed.length ? 1 : 0);
