@@ -18,7 +18,7 @@ if (process.argv.includes("--all")) {
   }
 }
 const { REGISTRY } = await import(pathToFileURL(join(exDir, "index.js")).href);
-const { BODY_PARTS, CAMERA_LABELS } = await import(pathToFileURL(join(here, "..", "js", "exercises", "base.js")).href);
+const { BODY_PARTS, CAMERA_LABELS, MUSCLES } = await import(pathToFileURL(join(here, "..", "js", "exercises", "base.js")).href);
 
 const metric = (m) => ({ key: m.key, label: m.label, label_ja: m.labelJa, unit: m.unit, good: m.good, warn: m.warn,
   phases: m.phases, segments: m.segments, fmt: m.fmt, hud: m.hud, views: m.views });
@@ -27,11 +27,12 @@ const rule = (r) => ({ key: r.key, label: r.label, feature: typeof r.feature ===
   low_msg: r.lowMsg, high_msg: r.highMsg, advice_low: r.adviceLow, advice_high: r.adviceHigh, variants: r.variants,
   views: r.views });
 
-const out = { body_parts: BODY_PARTS, camera_labels: CAMERA_LABELS, exercises: {} };
+const out = { body_parts: BODY_PARTS, camera_labels: CAMERA_LABELS, muscles: MUSCLES, exercises: {} };
 for (const [key, ex] of Object.entries(REGISTRY)) {
   out.exercises[key] = {
     name: ex.name, name_ja: ex.nameJa, body_part: ex.bodyPart, order: ex.order, mode: ex.mode,
     camera_angle: ex.cameraAngle, description_ja: ex.descriptionJa, first_phase: ex.firstPhase,
+    primary_muscles: ex.primaryMuscles, how_to: ex.howTo, muscles_ja: ex.info().musclesJa,
     min_rom_frac: ex.minRomFrac, min_rep_s: ex.minRepS, min_rom: ex.minRom, velocity_point: ex.velocityPoint,
     velocity_axis: ex.velocityAxis, window_s: ex.windowS, excursion_unit: ex.excursionUnit,
     variants: ex.variants.map((v) => ({ key: v.key, label: v.label, label_ja: v.labelJa, default: !v.when })),

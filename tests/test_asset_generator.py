@@ -9,6 +9,7 @@ import importlib.util
 import io
 import json
 import sys
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -249,6 +250,62 @@ class _Ctx:
 
     def __exit__(self, *exc):
         return False
+
+
+# what Google answers to a wrong key: HTTP 400 (not 401), the error object inside a list
+INVALID_KEY_BODY = json.dumps([{"error": {
+    "code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT",
+    "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "API_KEY_INVALID", "domain": "googleapis.com"}]}}], indent=2)
+NOT_A_KEY = ["ここにAPIキー", "AIza abc def", "<your-api-key>", "AIza\u200bSyAbc"]
+
+
+@pytest.mark.parametrize("value", NOT_A_KEY)
+def test_a_value_that_cannot_be_a_key_stops_before_any_call(gen, tmp_path, monkeypatch, capsys, value):
+    # e.g. the placeholder of the instructions pasted as it is: it used to end in a traceback from http.client
+    monkeypatch.setenv("GEMINI_API_KEY", value)
+    monkeypatch.setattr(gen.urllib.request, "urlopen", lambda *a, **k: pytest.fail("nothing may be sent with such a value"))
+    code, assets = run(gen, tmp_path, "--only", "exercises/squat")
+    out = capsys.readouterr()
+    assert code == 2 and not assets.exists() and not (tmp_path / "state.json").exists()
+    assert "GEMINI_API_KEY does not look like an API key" in out.err and "Traceback" not in out.err
+    assert value not in out.err + out.out                # the value is never shown
+    assert run(gen, tmp_path, "--dry-run")[0] == 0
+    assert "GEMINI_API_KEY does not look like an API key" in capsys.readouterr().out
+
+
+def test_quotes_and_blanks_around_the_key_are_dropped(gen, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", ' "test-key-123" ')      # cmd.exe keeps the quotes of  set GEMINI_API_KEY="..."
+    assert gen.read_key() == ("test-key-123", None) and gen.key_note() == ""
+    monkeypatch.setenv("GEMINI_API_KEY", "  ")
+    assert gen.read_key()[0] == "" and "is not set" in gen.read_key()[1] and gen.key_note() == " | GEMINI_API_KEY is not set"
+
+
+def test_error_bodies_are_read_in_both_layouts(gen):
+    assert gen.error_details(INVALID_KEY_BODY) == ("API key not valid. Please pass a valid API key.", "API_KEY_INVALID")
+    assert gen.error_details('{"error": {"message": "quota", "status": "RESOURCE_EXHAUSTED"}}') == ("quota", "")
+    assert gen.error_details("<html>bad gateway</html>") == ("<html>bad gateway</html>", "")
+    expired = gen.ApiError("HTTP 400: API key expired. Please renew the API key.", status=400, reason="API_KEY_INVALID")
+    assert expired.bad_key and expired.fatal and not expired.transient
+    other = gen.ApiError("HTTP 400: Invalid value at 'input'", status=400)
+    assert not other.bad_key and not other.fatal and not other.transient
+
+
+def test_a_key_google_rejects_stops_the_run_at_the_first_request(gen, tmp_path, monkeypatch, capsys):
+    calls = []
+
+    def refuse(req, timeout=0):
+        calls.append(req.full_url)
+        raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", {}, io.BytesIO(INVALID_KEY_BODY.encode()))
+
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaSyWrongWrongWrongWrongWrongWrong0000")
+    monkeypatch.setattr(gen.urllib.request, "urlopen", refuse)
+    code, assets = run(gen, tmp_path)                    # every image is asked for ...
+    err = capsys.readouterr().err
+    assert code == 2 and len(calls) == 1                 # ... and the run ends at the first answer
+    assert "API key not valid" in err and "GEMINI_API_KEY" in err and "AIzaSyWrong" not in err and "Traceback" not in err
+    state = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))["items"]
+    assert [v["status"] for v in state.values()] == ["failed"]
+    assert json.loads((assets / "manifest.json").read_text(encoding="utf-8")) == {"files": []}
 
 
 def test_dry_run_calls_nothing_and_writes_nothing(gen, tmp_path, capsys):

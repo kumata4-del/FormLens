@@ -40,6 +40,7 @@ BODY_PARTS = specs.body_parts() or {
 CAMERA_LABELS = specs.camera_labels() or {
     "side": "側面", "front": "正面", "back": "背面", "oblique": "斜め前",
 }
+MUSCLES = specs.muscles()      # muscle key -> Japanese name
 
 Range = Optional[tuple]  # (lo, hi) with None for open ends
 
@@ -190,6 +191,8 @@ def apply_spec(cls, spec: dict) -> None:
     if "camera_angle" in spec:
         cls.camera_angle = tuple(spec["camera_angle"])
     cls.rep_angle = dict(spec["rep_angle"]) if spec.get("rep_angle") else None
+    cls.primary_muscles = tuple(spec.get("primary_muscles", ()))
+    cls.how_to = spec.get("how_to")
     inline_m = {m.key: m for m in cls.tracked_metrics}
     inline_r = {r.key: r for r in cls.scoring_rules}
     inline_v = {v.key: v for v in cls.variants}
@@ -266,6 +269,9 @@ class BaseExercise:
     mode: ClassVar[str] = "rep_based"           # or "isometric"
     camera_angle: ClassVar[tuple] = ("side",)   # recommended views, best first
     description_ja: ClassVar[str] = ""
+    # form guide (exercise list / detail sheet): target muscles and how-to text
+    primary_muscles: ClassVar[tuple] = ()       # keys of the spec's "muscles" table
+    how_to: ClassVar[Optional[dict]] = None     # {"points": [...], "breathing": "...", "ng": [...]}
 
     # ---- declarations ----------------------------------------------
     variants: ClassVar[list] = []
@@ -450,4 +456,8 @@ class BaseExercise:
                 "mode": cls.mode, "camera_angle": list(cls.camera_angle),
                 "camera_ja": "/".join(CAMERA_LABELS.get(c, c) for c in cls.camera_angle),
                 "variants": [v.label_ja for v in cls.variants],
-                "description": cls.description_ja}
+                "description": cls.description_ja,
+                "first_phase": cls.first_phase,
+                "primary_muscles": list(cls.primary_muscles),
+                "muscles_ja": [MUSCLES.get(m, m) for m in cls.primary_muscles],
+                "how_to": cls.how_to}

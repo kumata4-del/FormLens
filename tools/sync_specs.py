@@ -56,12 +56,28 @@ def _range_ok(r) -> bool:
                          and all(x is None or isinstance(x, (int, float)) for x in r))
 
 
+def _texts(v, n: int) -> bool:
+    """a list of at least n non-empty strings"""
+    return isinstance(v, list) and len(v) >= n and all(isinstance(x, str) and x.strip() for x in v)
+
+
 def validate(data: dict) -> list[str]:
     errs = []
     parts = data.get("body_parts", {})
+    muscles = data.get("muscles", {})
+    if not muscles or not all(isinstance(v, str) and v.strip() for v in muscles.values()):
+        errs.append('top level: "muscles" must map every muscle key to its Japanese name')
     for key, e in data["exercises"].items():
         def err(msg):
             errs.append(f"{key}: {msg}")
+        # form guide (exercise list / detail sheet, scripts/generate_anatomy_nb3.py)
+        pm = e.get("primary_muscles")
+        if not (_texts(pm, 1) and len(set(pm)) == len(pm) and set(pm) <= set(muscles)):
+            err('primary_muscles must be a non-empty list of keys of the top-level "muscles" table')
+        ht = e.get("how_to")
+        if not (isinstance(ht, dict) and _texts(ht.get("points"), 2) and _texts(ht.get("ng"), 1)
+                and isinstance(ht.get("breathing"), str) and ht["breathing"].strip()):
+            err("how_to needs points (2 or more), breathing and ng (1 or more)")
         for req in ("name", "name_ja", "body_part", "order", "mode", "camera_angle", "description_ja",
                     "variants", "metrics", "rules"):
             if req not in e:

@@ -6,7 +6,7 @@
 <title>FormLens</title>
 <style>
 :root { --bg:#0a0e14; --panel:#121821; --panel2:#18202b; --line:#252c38; --ink:#eef1f5; --sub:#8b93a3;
-  --teal:#00c8b4; --amber:#ffb000; --mag:#ff2fc8; --orange:#ff8c00; }
+  --teal:#00c8b4; --amber:#ffb000; --mag:#ff2fc8; --orange:#ff8c00; --anat:#0b0d12; --red:#ef4444; --red-soft:#f87171; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.6 "Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",system-ui,sans-serif; }
 header { display:flex; align-items:center; gap:12px; padding:14px 24px; border-bottom:1px solid var(--line);
@@ -40,16 +40,86 @@ input[type=search] { width:100%; background:var(--panel2); border:1px solid var(
 .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
 .chips button { background:var(--panel2); border:1px solid var(--line); color:var(--sub); border-radius:999px;
   padding:5px 11px; font-size:12.5px; font-weight:700; cursor:pointer; }
-.chips button.on { background:var(--teal); border-color:var(--teal); color:#062824; }
-.chips button span { opacity:.7; font-weight:600; margin-left:3px; }
-.exlist { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; max-height:292px; overflow:auto; padding-right:2px; }
-.exlist button { text-align:left; background:var(--panel2); border:1px solid var(--line); color:var(--ink);
-  border-radius:9px; padding:8px 10px; cursor:pointer; font-size:13px; font-weight:700; line-height:1.35; }
-.exlist button small { display:block; color:var(--sub); font-weight:500; font-size:11px; margin-top:2px; }
+.chips button.on { background:var(--ink); border-color:var(--ink); color:var(--anat); }
+.exlist, dialog.guide { color-scheme:dark; }        /* dark scrollbars */
+.exlist { display:grid; gap:6px; margin-top:10px; max-height:372px; overflow:auto; padding-right:2px; }
+.exlist button { display:grid; grid-template-columns:46px minmax(0,1fr) 14px; align-items:center; gap:10px; text-align:left;
+  background:var(--panel2); border:1px solid var(--line); color:var(--ink); border-radius:12px; padding:7px 10px 7px 8px;
+  cursor:pointer; font:inherit; line-height:1.35; }
+.exlist button b { display:block; font-size:13.5px; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.exlist button .mus { display:block; color:var(--red-soft); font-size:11.5px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.exlist button small { display:block; color:var(--sub); font-weight:500; font-size:11px; }
+.exlist button .chev { width:14px; height:14px; color:var(--sub); }
+.exlist button:hover { border-color:#3a414d; }
 .exlist button.on { border-color:var(--teal); background:#18262a; box-shadow:inset 0 0 0 1px var(--teal); }
-.exlist button:focus-visible, .chips button:focus-visible { outline:2px solid var(--teal); outline-offset:1px; }
-.exlist .none { grid-column:1 / -1; color:var(--sub); font-size:12.5px; padding:10px 2px; }
-.exlist h3 { grid-column:1 / -1; margin:6px 0 0; font-size:11.5px; color:var(--sub); letter-spacing:.06em; }
+.exlist button:focus-visible, .chips button:focus-visible, dialog.guide button:focus-visible, .howto summary:focus-visible { outline:2px solid var(--teal); outline-offset:1px; }
+.exlist .none { color:var(--sub); font-size:12.5px; padding:10px 2px; }
+.exlist h3 { margin:6px 0 0; font-size:11.5px; color:var(--sub); letter-spacing:.06em; }
+/* round thumbnail: the anatomy picture (black, grey muscle model, red target muscles), or a figure on the same black */
+.thumb { display:grid; place-items:center; width:46px; height:46px; border-radius:50%; overflow:hidden; background:var(--anat); box-shadow:inset 0 0 0 1px #2a303c; }
+.thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+.thumb svg { width:58%; height:58%; color:#5d6676; }
+/* exercise guide: black sheet with the start <-> peak viewer, HOW TO and the select button */
+dialog.guide { width:min(520px, calc(100vw - 32px)); max-height:min(92vh, 900px); padding:0; border:1px solid #232834; border-radius:20px;
+  background:var(--anat); color:var(--ink); overflow:hidden; box-shadow:0 24px 80px rgba(0,0,0,.6); }
+dialog.guide[open] { display:flex; flex-direction:column; }
+dialog.guide::backdrop { background:rgba(0,0,0,.74); }
+@media (max-width: 700px) { dialog.guide { width:100%; max-width:100%; margin:auto 0 0; border-width:1px 0 0; border-radius:20px 20px 0 0; } }
+.ghead { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 16px 8px 20px; }
+.ghead h2 { margin:0; font-size:21px; line-height:1.3; font-weight:900; letter-spacing:.01em; color:var(--ink); }
+.ghead button { flex:none; width:38px; height:38px; border-radius:50%; border:1px solid #2a303c; background:rgba(255,255,255,.06); color:var(--ink);
+  font-size:22px; line-height:1; cursor:pointer; }
+.gbody { display:grid; gap:12px; overflow:auto; padding:4px 20px 16px; }
+.viewer { display:grid; gap:10px; }
+.vstage { position:relative; width:100%; max-width:440px; aspect-ratio:1 / 1; max-height:48vh; margin:0 auto; background:var(--anat); }
+.vstage img.fr { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:0; transition:opacity .45s ease-in-out;
+  -webkit-mask-image:radial-gradient(closest-side, #000 86%, transparent 100%); mask-image:radial-gradient(closest-side, #000 86%, transparent 100%); }
+.vstage img.fr.on { opacity:1; }
+.vpose { position:absolute; left:0; top:2px; display:flex; align-items:center; gap:7px; padding:4px 11px; border-radius:999px; border:1px solid #2a303c;
+  background:rgba(11,13,18,.72); font-size:11.5px; font-weight:700; color:var(--sub); }
+.vpose b { font-size:11px; font-weight:900; letter-spacing:.12em; color:var(--ink); }
+.vpose.peak { border-color:rgba(239,68,68,.5); } .vpose.peak b { color:var(--red-soft); }
+.vnav { position:absolute; top:50%; width:42px; height:42px; margin-top:-21px; display:grid; place-items:center; padding:0; border-radius:50%;
+  border:1px solid #2a303c; background:rgba(11,13,18,.6); color:var(--ink); cursor:pointer; }
+.vnav.prev { left:0; } .vnav.next { right:0; }
+.vnav svg { width:20px; height:20px; }
+.vbar { display:flex; align-items:center; justify-content:center; gap:12px; }
+.vplay { width:40px; height:40px; display:grid; place-items:center; padding:0; border-radius:50%; border:1px solid #2a303c; background:rgba(255,255,255,.06);
+  color:var(--ink); cursor:pointer; }
+.vplay svg { width:18px; height:18px; }
+.vdots { display:flex; gap:6px; }
+.vdots i { width:22px; height:4px; border-radius:4px; background:#2a303c; transition:background .3s; }
+.vdots i.on { background:var(--red); }
+.vhint { font-size:11.5px; color:#6b7482; }
+.vstage.none { display:grid; place-items:center; align-content:center; gap:10px; aspect-ratio:auto; padding:26px 0 18px; }
+.vstage.none svg { width:120px; height:120px; color:#4b5362; }
+.vstage.none small { font-size:12px; color:#6b7482; }
+.gmeta { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.glabel { margin-right:2px; font-size:10.5px; font-weight:900; letter-spacing:.14em; color:#6b7482; }
+.mchip { display:inline-flex; align-items:center; gap:6px; padding:4px 11px 4px 9px; border-radius:999px; border:1px solid rgba(239,68,68,.45);
+  background:rgba(239,68,68,.12); font-size:12.5px; font-weight:800; color:#fecaca; }
+.mchip::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--red); box-shadow:0 0 8px var(--red); }
+.gcam { margin:-4px 0 0; font-size:12px; color:#6b7482; }
+.howto { border:1px solid #2a303c; border-radius:16px; background:rgba(255,255,255,.035); }
+.howto summary { display:grid; grid-template-columns:auto minmax(0,1fr) 20px; align-items:center; gap:10px; min-height:48px; padding:0 12px 0 14px;
+  cursor:pointer; list-style:none; border-radius:16px; }
+.howto summary::-webkit-details-marker { display:none; }
+.howto summary b { font-size:13px; font-weight:900; letter-spacing:.14em; }
+.howto summary span { font-size:12px; color:#6b7482; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.howto summary svg { width:20px; height:20px; color:var(--sub); transition:transform .2s; }
+.howto[open] summary svg { transform:rotate(180deg); }
+.howto-in { padding:0 14px 14px; }
+.howto-in h3 { display:flex; align-items:center; gap:7px; margin:12px 0 6px; font-size:12px; font-weight:800; letter-spacing:.06em; color:var(--teal); }
+.howto-in h3::before { content:""; width:4px; height:12px; border-radius:2px; background:currentColor; }
+.howto-in h3.ng { color:var(--red-soft); }
+.howto-in ol, .howto-in ul { margin:0; padding-left:20px; display:grid; gap:5px; font-size:13.5px; line-height:1.6; }
+.howto-in p { margin:0; font-size:13.5px; line-height:1.6; }
+.howto-in h3.ng + ul { list-style:none; padding-left:0; }
+.howto-in h3.ng + ul li { position:relative; padding-left:20px; }
+.howto-in h3.ng + ul li::before { content:"×"; position:absolute; left:3px; top:0; font-weight:900; color:var(--red-soft); }
+.gfoot { padding:12px 20px 18px; border-top:1px solid #1b2029; }
+.gfoot .btn { margin-top:0; min-height:50px; border-radius:14px; }
+@media (prefers-reduced-motion: reduce) { .vstage img.fr { transition:none; } }
 .progress { height:6px; background:var(--panel2); border-radius:6px; overflow:hidden; margin:10px 0 4px; }
 .progress div { height:100%; width:0; background:linear-gradient(90deg,var(--teal),var(--orange)); transition:width .3s; }
 #status { color:var(--sub); font-size:12px; min-height:18px; }
@@ -88,9 +158,9 @@ ul.fb.lost li:before { content:"! "; color:var(--mag); font-weight:900; }
     <h2 style="margin-top:20px">2. 種目</h2>
     <div class="seg" id="mode"><button data-v="auto" class="on">自動判定</button><button data-v="manual">手動選択</button></div>
     <div id="manual" style="display:none">
-      <input type="search" id="exq" placeholder="種目名で検索（例: デッド、カール、プランク）" aria-label="種目を検索">
+      <input type="search" id="exq" placeholder="種目名・筋肉名で検索（例: デッド、カール、大胸筋）" aria-label="種目を検索">
       <div class="chips" id="parts" role="tablist" aria-label="部位"></div>
-      <div class="exlist" id="exlist" role="listbox" aria-label="種目"></div>
+      <div class="exlist" id="exlist" aria-label="種目"></div>
       <div class="hint" id="exhint"></div>
     </div>
 
@@ -131,6 +201,19 @@ ul.fb.lost li:before { content:"! "; color:var(--mag); font-weight:900; }
     </div>
   </section>
 </main>
+<dialog class="guide" id="guide" aria-labelledby="gtitle">
+  <div class="ghead"><h2 id="gtitle"></h2><button type="button" id="gclose" aria-label="閉じる">×</button></div>
+  <div class="gbody">
+    <div class="viewer" id="gviewer"></div>
+    <div class="gmeta" id="gmeta"></div>
+    <p class="gcam" id="gcam"></p>
+    <details class="howto" id="ghow">
+      <summary><b>HOW TO</b><span>フォームのポイント・呼吸・NG例</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="howto-in" id="ghowin"></div>
+    </details>
+  </div>
+  <div class="gfoot"><button type="button" class="btn" id="gpick">この種目を選択する</button></div>
+</dialog>
 <script>
 const $ = (id) => document.getElementById(id);
 let exercises = [], mode = "auto", file = null;
@@ -153,20 +236,47 @@ fetch("/api/exercises").then(r => {
 }).catch(() => {
   status("エラー: 種目一覧の取得に失敗しました", 0);
 });
+// "脚・臀部" -> "脚": All / 脚 / 胸 / 背中 / 肩 / 腕 / 体幹
 function partList() {
   const seen = new Map();
-  for (const e of exercises) seen.set(e.body_part, [e.body_part_ja || e.body_part, (seen.get(e.body_part)?.[1] || 0) + 1]);
-  return [["all", ["すべて", exercises.length]], ...seen];
+  for (const e of exercises) seen.set(e.body_part, String(e.body_part_ja || e.body_part).split("・")[0]);
+  return [["all", "All"], ...seen];
 }
 function renderParts() {
-  $("parts").innerHTML = partList().map(([k, [name, n]]) =>
-    `<button type="button" role="tab" data-p="${k}" aria-selected="${k === part}" class="${k === part ? "on" : ""}">${esc(name)}<span>${n}</span></button>`).join("");
+  $("parts").innerHTML = partList().map(([k, name]) =>
+    `<button type="button" role="tab" data-p="${k}" aria-selected="${k === part}" class="${k === part ? "on" : ""}">${esc(name)}</button>`).join("");
 }
+// search key: width, case and kana folded ("すくわっと" finds スクワット)
+const fold = (t) => String(t ?? "").normalize("NFKC").toLowerCase()
+  .replace(/[ぁ-ゖ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60)).replace(/[\s・\-_/()]/g, "");
 function matches(e, q) {
-  if (!q) return true;
-  const hay = `${e.name_ja} ${e.name} ${e.key} ${e.body_part_ja} ${(e.variants || []).join(" ")}`.toLowerCase();
-  return q.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+  const words = q.normalize("NFKC").split(/\s+/).map(fold).filter(Boolean);
+  if (!words.length) return true;
+  const hay = [e.name_ja, e.name, e.key, e.body_part_ja, ...(e.muscles_ja || []), ...(e.variants || [])].map(fold).join("\n");
+  return words.every(w => hay.includes(w));
 }
+
+// ---- anatomy pictures (scripts/generate_anatomy_nb3.py): <key>_start.png, <key>_peak.png (a hold: _peak only), thumb/<key>.png ----
+let anatomy = new Set();
+const anatURL = (name) => `/assets/anatomy/${name}`;
+const FIGURE = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.6" r="2.3" fill="currentColor"/><path d="M12 8.4v6.2M6.8 10.6 12 9l5.2 1.6M12 14.6l-3.2 6.2M12 14.6l3.2 6.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const CHEV = `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function thumbHTML(key) {
+  const name = [`thumb/${key}.png`, `${key}_peak.png`, `${key}_start.png`].find(n => anatomy.has(n));
+  return name ? `<img src="${anatURL(name)}" alt="" loading="lazy" decoding="async" data-anat="${name}" data-key="${key}">` : FIGURE;
+}
+fetch("/api/anatomy").then(r => r.ok ? r.json() : { files: [] }).then(d => {
+  anatomy = new Set(Array.isArray(d.files) ? d.files : []);
+  if (exercises.length) renderExercises();
+}).catch(() => {});
+// a listed thumbnail that does not load: the next best picture of the exercise, then the figure
+document.addEventListener("error", (ev) => {
+  const im = ev.target;
+  if (im?.tagName !== "IMG" || !im.dataset.anat || !im.dataset.key) return;
+  anatomy.delete(im.dataset.anat);
+  im.outerHTML = thumbHTML(im.dataset.key);
+}, true);
+
 function renderExercises() {
   const q = $("exq").value.trim();
   // a search looks through every body part
@@ -174,18 +284,114 @@ function renderExercises() {
   let html = "", last = "";
   for (const e of list) {
     if ((q || part === "all") && e.body_part !== last) { html += `<h3>${esc(e.body_part_ja)}</h3>`; last = e.body_part; }
-    html += `<button type="button" role="option" data-k="${e.key}" aria-selected="${e.key === selected}" class="${e.key === selected ? "on" : ""}">`
-      + `${esc(e.name_ja)}<small>${esc(e.camera_ja)}${e.mode === "isometric" ? "・静止保持" : ""}</small></button>`;
+    html += `<button type="button" data-k="${e.key}" aria-current="${e.key === selected}" class="${e.key === selected ? "on" : ""}">`
+      + `<span class="thumb">${thumbHTML(e.key)}</span>`
+      + `<span><b>${esc(e.name_ja)}</b><span class="mus">${esc((e.muscles_ja || []).join("・"))}</span>`
+      + `<small>${esc(e.camera_ja)}${e.mode === "isometric" ? "・静止保持" : ""}</small></span>${CHEV}</button>`;
   }
   $("exlist").innerHTML = html || `<div class="none">該当する種目がありません</div>`;
   hint();
 }
 function hint() {
   const e = exercises.find(x => x.key === selected);
-  $("exhint").textContent = e ? `${e.name_ja} — 推奨アングル: ${e.camera_ja}${e.mode === "isometric" ? "（アイソメトリック）" : ""} — ${e.description}` : "";
+  $("exhint").textContent = e ? `選択中: ${e.name_ja} — 推奨アングル: ${e.camera_ja}${e.mode === "isometric" ? "（アイソメトリック）" : ""} — ${e.description}` : "";
 }
+
+// ---- exercise guide (black sheet): form-guide viewer, target muscles, HOW TO, select button ----
+const POSE_MS = 1500;            // each pose stays this long before the cross-fade
+const guide = { key: "", frames: [], at: 0, playing: true, next: 0, timer: 0, howTo: false };
+const NAV = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON = { prev: NAV("M14.5 5.5 8 12l6.5 6.5"), next: NAV("M9.5 5.5 16 12l-6.5 6.5"), pause: NAV("M9 6v12M15 6v12"),
+  play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>` };
+// what a frame shows: the start posture, and the turning point of a rep (bottom of a lift that
+// starts by lowering, top of one that starts by lifting) or the held posture
+function poseLabel(pose, e) {
+  if (pose === "start") return ["START", "開始姿勢"];
+  if (e.mode === "isometric") return ["HOLD", "保持姿勢"];
+  return (e.first_phase || "eccentric") === "eccentric" ? ["BOTTOM", "ボトム姿勢"] : ["PEAK", "最大収縮姿勢"];
+}
+function paintViewer() {
+  const e = exercises.find(x => x.key === guide.key), v = $("gviewer");
+  const [en, ja] = poseLabel(guide.frames[guide.at], e);
+  v.querySelectorAll("img.fr").forEach((im, i) => im.classList.toggle("on", i === guide.at));
+  v.querySelectorAll(".vdots i").forEach((d, i) => d.classList.toggle("on", i === guide.at));
+  const pose = v.querySelector("[data-pose]");
+  pose.innerHTML = `<b>${en}</b>${ja}`;
+  pose.classList.toggle("peak", guide.frames[guide.at] === "peak");
+  const btn = v.querySelector('[data-v="toggle"]');
+  if (btn) { btn.innerHTML = guide.playing ? ICON.pause : ICON.play; btn.setAttribute("aria-label", guide.playing ? "一時停止" : "再生"); }
+}
+function renderViewer() {
+  const e = exercises.find(x => x.key === guide.key), v = $("gviewer");
+  clearInterval(guide.timer);
+  // an isometric exercise has nothing that moves: just the hold, no switching
+  guide.frames = (e.mode === "isometric" ? ["peak"] : ["start", "peak"]).filter(p => anatomy.has(`${guide.key}_${p}.png`));
+  guide.at = 0;
+  if (!guide.frames.length) {
+    v.innerHTML = `<div class="vstage none">${FIGURE}<small>解剖イラストはまだ生成されていません</small></div>`;
+    return;
+  }
+  const many = guide.frames.length > 1;
+  v.innerHTML = `<div class="vstage">`
+    + guide.frames.map((p, i) => `<img class="fr${i ? "" : " on"}" src="${anatURL(`${guide.key}_${p}.png`)}" data-frame="${guide.key}_${p}.png" alt="${esc(e.name_ja)} ${poseLabel(p, e)[1]}" decoding="async">`).join("")
+    + `<span class="vpose" data-pose></span>`
+    + (many ? `<button type="button" class="vnav prev" data-v="prev" aria-label="前の姿勢">${ICON.prev}</button><button type="button" class="vnav next" data-v="next" aria-label="次の姿勢">${ICON.next}</button>` : "")
+    + `</div>`
+    + (many ? `<div class="vbar"><button type="button" class="vplay" data-v="toggle"></button><span class="vdots" aria-hidden="true">${guide.frames.map(() => "<i></i>").join("")}</span><span class="vhint">${POSE_MS / 1000} 秒ごとに切替</span></div>` : "");
+  // a listed picture that does not load: carry on with what is left
+  for (const im of v.querySelectorAll("img.fr")) im.onerror = () => { anatomy.delete(im.dataset.frame); renderViewer(); };
+  if (many) {
+    guide.playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    guide.next = performance.now() + POSE_MS;
+    guide.timer = setInterval(() => {
+      if (!guide.playing || document.hidden || performance.now() < guide.next) return;
+      guide.at = (guide.at + 1) % guide.frames.length;
+      guide.next = performance.now() + POSE_MS;
+      paintViewer();
+    }, 100);
+  }
+  paintViewer();
+}
+// the < > arrows stop auto-play so the pose can be studied
+function stepPose(dir) {
+  if (guide.frames.length < 2) return;
+  guide.at = (guide.at + dir + guide.frames.length) % guide.frames.length;
+  guide.playing = false;
+  paintViewer();
+}
+$("gviewer").onclick = (ev) => {
+  const b = ev.target.closest("[data-v]");
+  if (!b || guide.frames.length < 2) return;
+  if (b.dataset.v === "toggle") { guide.playing = !guide.playing; guide.next = performance.now() + POSE_MS; paintViewer(); }
+  else stepPose(b.dataset.v === "next" ? 1 : -1);
+};
+function openGuide(key) {
+  const e = exercises.find(x => x.key === key);
+  if (!e) return;
+  guide.key = key;
+  $("gtitle").textContent = e.name_ja;
+  $("gmeta").innerHTML = `<span class="glabel">TARGET</span>` + (e.muscles_ja || []).map(m => `<span class="mchip">${esc(m)}</span>`).join("");
+  $("gcam").textContent = `${e.body_part_ja}・推奨カメラアングル ${e.camera_ja}${e.mode === "isometric" ? "・保持種目" : ""}`;
+  const h = e.how_to, li = (t) => `<li>${esc(t)}</li>`;
+  $("ghow").hidden = !h;
+  $("ghow").open = guide.howTo;
+  $("ghowin").innerHTML = h ? `<h3>フォームのポイント</h3><ol>${h.points.map(li).join("")}</ol><h3>呼吸</h3><p>${esc(h.breathing)}</p><h3 class="ng">NG例</h3><ul>${h.ng.map(li).join("")}</ul>` : "";
+  $("gpick").textContent = key === selected ? "この種目を選択中（閉じる）" : "この種目を選択する";
+  renderViewer();
+  if (!$("guide").open) $("guide").showModal();
+  $("guide").querySelector(".gbody").scrollTop = 0;
+}
+$("ghow").addEventListener("toggle", () => { if ($("guide").open) guide.howTo = $("ghow").open; });
+$("gclose").onclick = () => $("guide").close();
+$("guide").addEventListener("click", (ev) => { if (ev.target === $("guide")) $("guide").close(); });   // the backdrop
+$("guide").addEventListener("close", () => { clearInterval(guide.timer); guide.timer = 0; });
+$("guide").addEventListener("keydown", (ev) => {
+  if (ev.key === "ArrowLeft") stepPose(-1); else if (ev.key === "ArrowRight") stepPose(1);
+});
+$("gpick").onclick = () => { selected = guide.key; $("guide").close(); renderExercises(); };
+
 $("parts").onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; part = b.dataset.p; renderParts(); renderExercises(); };
-$("exlist").onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; selected = b.dataset.k; renderExercises(); };
+$("exlist").onclick = (ev) => { const b = ev.target.closest("button"); if (b) openGuide(b.dataset.k); };
 $("exq").oninput = renderExercises;
 function setMode(m) {
   mode = m;

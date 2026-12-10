@@ -35,7 +35,9 @@ formlens download-model           # MediaPipe Pose Landmarker Heavy (~30MB)
 formlens serve --port 8000        # http://127.0.0.1:8000
 ```
 
-動画をドロップ →「自動判定」または種目を手動選択（部位チップで絞り込み / 名前で検索）→ 身長（cm）と任意の基準長を入力 → 解析。
+動画をドロップ →「自動判定」または種目を手動選択 → 身長（cm）と任意の基準長を入力 → 解析。
+手動選択の種目一覧は、丸サムネイル・主働筋つきの行を、検索（種目名・筋肉名。ひらがなでも可）と部位ピル（All / 脚 / 胸 / 背中 / 肩 / 腕 / 体幹）で絞り込めます。
+行をクリックすると黒基調の **種目ガイド**（開始姿勢 ⇄ ボトム / 最大収縮姿勢のフォームガイドビューア、ターゲット筋、HOW TO）が開き、「この種目を選択する」で解析対象になります。
 HUD 動画・スコア・Good/Lost Points がその場で表示され、HTML/PDF/JSON をダウンロードできます。
 「デモ」ボタンで合成データによる動作確認もできます。
 
@@ -134,7 +136,7 @@ formlens demo -e all -o demo_output                # 合成データで 36 種�
 | 体幹 | プランク `plank` | ISO | 側面 | 腰落ち、尻上がり、肩の落ち込み、頭の位置、支点の位置、姿勢の揺れ | ハイプランク（腕立て姿勢） / フォアアームプランク（肘つき） |
 | 体幹 | サイドプランク `side_plank` | ISO | 正面 / 背面 | 骨盤の落ち込み、骨盤の上がりすぎ、体のひねり、頭の位置、支点の位置、姿勢の揺れ | サイドプランク（腕伸ばし） / サイドプランク（肘つき） |
 | 体幹 | ハンギングレッグレイズ / ニーレイズ `hanging_leg_raise` | REP | 側面 | 上半身の振り(反動)、巻き上げ到達度(脚の高さ)、巻き上げ到達度(膝の高さ)、骨盤の後傾(腰の丸め込み)、下ろしの制御(エキセントリック)、膝の伸展、肘の伸展 | ハンギングニーレイズ（膝曲げ） / ハンギングレッグレイズ（膝伸ばし） |
-| 体幹 | アブローラー（膝コロ） `ab_rollout` | REP | 側面 | 腰落ち(伸び切り時)、腰の反り(輪郭)、最大伸展ROM、伸ばしのテンポ、戻しのテンポ、肘の伸展 | — |
+| 体幹 | アブローラー `ab_rollout` | REP | 側面 | 腰落ち(伸び切り時)、腰の反り(輪郭)、最大伸展ROM、伸ばしのテンポ、戻しのテンポ、肘の伸展 | — |
 | 体幹 | ケーブルクランチ `cable_crunch` | REP | 側面 | 背中の丸め込み、股関節の折れ(ヒンジ)、胴の短縮(肋骨と骨盤の接近)、腰部の丸め込み(輪郭)、お尻の前後ブレ、戻しのテンポ、丸め込みのテンポ | — |
 <!-- exercises:end -->
 
@@ -150,7 +152,9 @@ formlens demo -e all -o demo_output                # 合成データで 36 種�
 下部のタブバーに 4 つのタブがあります。
 
 - **ホーム**: 月間トレーニングカレンダー（実施日をティールで表示、日付タップでその日の詳細、今月の実施日数と通算日数）、総負荷量（重量 × 回数）のサマリー（直近 7 日間・28 日間・総合計を t 表記、今週〜5 週前の週間比較バーチャート）、「本日のトレーニングを追加」と「RM計算機」（Epley 式の推定 1RM と 100〜50% の換算表）。
-- **記録・撮影**: 6 部位の筋肉ハイライトマップと 36 種目のカード（推奨カメラアングルのバッジつき）から種目を選び、種目ごとのワークアウト画面で記録します。
+- **記録・撮影**: 36 種目の一覧（丸サムネイル・主働筋・推奨カメラアングル・前回の記録）から種目を選び、種目ごとのワークアウト画面で記録します。
+  - 一覧: 検索バー（種目名・英語名・筋肉名・バリエーション名。ひらがな / 半角 / 大文字小文字を区別せず、空白区切りは AND）と部位ピル（All / 脚 / 胸 / 背中 / 肩 / 腕 / 体幹）で絞り込めます。
+  - **種目ガイド**: 行をタップすると黒基調（`#0B0D12`）のボトムシートが開きます。開始姿勢 ⇄ ボトム / 最大収縮姿勢を約 1.5 秒ごとにクロスフェードするフォームガイドビューア（一時停止、`<` `>` で手動切替）、ターゲット筋、折りたたみ式の **HOW TO**（フォームのポイント・呼吸・NG例）、「この種目を記録・撮影する」ボタンがあります。プランクやサイドプランクのような保持種目は動きが無いので、保持姿勢の 1 枚を切替なしで表示します。ワークアウト画面ヘッダーのサムネイルからも開けます。
   - ヘッダー: 種目名・部位・`kg / lbs` 切替（保存は常に kg、lbs は表示単位）・PR（最大重量 / 最大推定 1RM。補助つきセットとデモは除外）。
   - インターバルタイマー: 60 / 90 / 120 / 180 / 240 秒のプリセットと自由入力。完了時にビープ音とバイブで通知します。「撮影終了で自動スタート」を ON / OFF できます。ほかのタブやカメラ画面にいる間は、残り時間が小さなドックに表示されます。
   - Last Record: 前回の日付・セット一覧（重量 × 回数・平均スコア）を表示し、ワンタップで今日のセット表へコピーできます（重量と目標回数が入り、セット番号をタップすると回数を確定）。
@@ -183,8 +187,11 @@ AI カメラ（フォーム解析）の中身は次のとおりです。
 
 | 配置先 | 内容 | 使用箇所 |
 | --- | --- | --- |
-| `mobile/assets/exercises/<種目キー>.png` | 36 種目の透過アイコン | 種目選択カード、記録画面ヘッダー |
-| `mobile/assets/body_parts/<部位>.png` | 6 部位の筋肉ハイライトマップ | 部位タブ、セットレポートのヘッダー横 |
+| `mobile/assets/anatomy/<種目キー>_start.png` / `_peak.png` | 36 種目の解剖フォームガイド（開始姿勢 / ボトム・最大収縮姿勢。保持種目は保持姿勢の `_peak.png` だけ） | 種目ガイドのビューア（スマホ版・PC 版） |
+| `mobile/assets/anatomy/thumb/<種目キー>.png` | 上の画像の 192px 縮小版 | 種目一覧・記録画面ヘッダーの丸サムネイル |
+| `mobile/assets/anatomy/anim/<種目キー>.webp`（`.gif`） | 上の 2 枚をつないだループアニメーション（保持種目には作りません） | アプリ外での利用（共有・資料・ほかの画面への埋め込み）。アプリのビューアは PNG 2 枚を切り替えます |
+| `mobile/assets/exercises/<種目キー>.png` | 36 種目の透過アイコン | 解剖画像が無い種目のサムネイル、日別詳細 |
+| `mobile/assets/body_parts/<部位>.png` | 6 部位の筋肉ハイライトマップ | セットレポートのヘッダー横 |
 | `mobile/assets/ui/empty-report.png` / `camera-ready.png` | 空状態 / カメラ待機のイラスト | 0 レップのレポート、撮影開始前の画面 |
 | `mobile/assets/icons/icon-192.png` / `icon-512.png` / `apple-touch-icon.png` | PWA アイコン | `manifest.json` と `<head>` |
 
@@ -199,6 +206,34 @@ python scripts/generate_assets_nb3.py --retry-failed
 最初の 1 枚（スクワット）を参照画像として以降のリクエストに添付してスタイルを揃え、生成済みのファイルはスキップし、失敗したものは `--retry-failed` でそれだけを再実行できます。
 生成後に `mobile/assets/manifest.json`（アプリが読む画像一覧）を書き、`ui/app-icon.png` から PWA アイコンを合成します。
 手動で生成する場合のプロンプトは [docs/ASSET_PROMPTS.md](docs/ASSET_PROMPTS.md) にあります（画像を置いたあと `--finalize` で正規化と一覧の更新を行います）。
+
+#### 解剖フォームガイド（種目一覧のサムネイルと種目ガイド）
+
+種目一覧と種目ガイドは、**真っ黒な背景（`#0B0D12`）・マットグレーの筋繊維モデル・ターゲット筋だけ赤（`#EF4444`）に発光・ダークメタリックの器具** という 1 つの画風で揃えます（画像だけで表示し、3D 描画は使いません）。
+1 種目につき開始姿勢 `<種目キー>_start.png` とボトム / 最大収縮姿勢 `<種目キー>_peak.png` の 2 枚（1K PNG）で、PC 版も同じフォルダの画像を配信します。
+動きの無い保持種目（プランク、サイドプランク）は保持姿勢の `<種目キー>_peak.png` 1 枚だけなので、全部で 70 枚（34 種目 × 2 枚 ＋ 2 種目 × 1 枚）です。
+
+```bash
+# 環境変数 GEMINI_API_KEY を設定してから（キーはファイルに書きません）
+python scripts/generate_anatomy_nb3.py --dry-run                    # 70 点の一覧を確認（API は呼びません）
+python scripts/generate_anatomy_nb3.py --only squat,bench_press     # 数種目だけ試す
+python scripts/generate_anatomy_nb3.py                              # 未生成のものだけ生成（中断しても続きから）
+python scripts/generate_anatomy_nb3.py --retry-failed
+python scripts/generate_anatomy_nb3.py --redo pull_up_peak,deadlift # 指定した画像だけ描き直す（種目名だけならその種目の全部）
+python scripts/generate_anatomy_nb3.py --animate --anim-format both # アニメーションだけ作り直す（WebP と GIF。API は呼びません）
+```
+
+- **スタイルの統一**: 最初の 1 枚（`bench_press_start.png`）をマスタースタイル画像として固定し、ほかの種目の開始姿勢（と保持種目の 1 枚）はすべてこの画像を参照として添付して生成します。マスターが無ければ `--only` の指定に関係なく先に生成します。
+- **姿勢のペア**: `_peak.png` は、対応する `_start.png` を描いた会話の続き（マルチターン編集）として「同じ人物・同じ器具・同じカメラ位置のまま姿勢だけを変え、ターゲット筋の赤発光を強める」よう依頼します。続きの会話が使えないとき（期限切れ、`--stateless`、開始姿勢を手で差し替えた場合）は、開始姿勢の画像を添付した 1 回の編集にフォールバックします。開始姿勢を作り直した種目は、ペアが揃うようにボトム姿勢も作り直します。
+- **編集では姿勢が変わりきらない種目**（デッドリフト、ランジ、ディップス、アブローラー）は、編集ではなく新しい 1 枚として描きます。開始姿勢の画像は「同じ人物・器具・カメラ」の参照として添付するだけです（編集だと体をほとんど動かしてくれないため）。対象はスクリプトの `RENDER_PEAK` で決めています。
+- **どの筋肉を光らせるか** は共通仕様 `specs/exercises.json` の `primary_muscles`（主働筋）から、**どちらの姿勢か** は `first_phase` から決まります（下ろしから始まる種目はボトム、挙げから始まる種目は最大収縮、アイソメトリックは保持姿勢）。
+- **カメラ**: 既定の `--camera auto` は、ターゲット筋が背面にある種目（デッドリフト、懸垂、ロウ、リアレイズなど 10 種目）だけ斜め後ろから、それ以外は斜め前から描きます。デッドリフトだけは、バーベルが画面に水平に写るよう真後ろから描きます。全種目を斜め前に揃える場合は `--camera front` を付けます。
+- **アニメーション**: 2 枚が揃った種目は（1 枚だけの保持種目を除く）、開始姿勢 ⇄ ボトム / 最大収縮姿勢をクロスフェードでつないだループアニメーション `anim/<種目キー>.webp`（720px、1 姿勢 1.5 秒・1 ループ 3 秒、約 0.5 MB）も手元で自動的に作ります。GIF（480px、約 1.4 MB）が必要なら `--anim-format gif`（両方は `both`、不要なら `none`）、大きさは `--anim-size` で変えられます。ペアの画像を作り直すとアニメーションも作り直します。
+- 生成のたびに `mobile/assets/anatomy/manifest.json`（表示側が読む一覧）と一覧用の縮小版 `thumb/<種目キー>.png` を更新します。進み具合は `scripts/.generate_anatomy_state.json`（Git 管理外）に記録します。
+- 手動で生成する場合のプロンプトは [docs/ANATOMY_PROMPTS.md](docs/ANATOMY_PROMPTS.md) にあります（画像を置いたあと `--finalize`）。
+
+画像が無い種目は、一覧では種目アイコン（無ければピクトグラム）、種目ガイドではピクトグラムと「解剖イラストはまだ生成されていません」を表示します。片方の姿勢だけある場合は 1 枚を静止表示します。
+70 枚で数十 MB になるため、Service Worker は一覧（`manifest.json`）だけをプリキャッシュし、画像は表示したものから専用のキャッシュに保存します（アプリを更新しても再ダウンロードしません）。
 
 公開手順（Vercel / GitHub Pages で無料 HTTPS 公開）は **[docs/MOBILE_DEPLOY.md](docs/MOBILE_DEPLOY.md)** を参照してください。
 ローカルでは `cd mobile && python -m http.server 8000` を実行して <http://localhost:8000> を開くと試せます。
@@ -237,21 +272,24 @@ tools/sync_report_css.py  report.css から mobile/js/report_css.js を生成（
 tools/make_mobile_demos.py  スマホ版のデモデータ（全種目 mobile/demo/<key>.json、別アングル mobile/demo/views/）の生成
 tools/make_pictograms.py  種目アイコンの SVG フォールバック（mobile/js/ui/pictograms.generated.js）の生成
 scripts/generate_assets_nb3.py  Nano Banana 3 でアートワーク 45 点を一括生成（docs/ASSET_PROMPTS.md も出力）
+scripts/generate_anatomy_nb3.py  Nano Banana 3 で解剖フォームガイド 70 点（34 種目 × 開始 / ボトム・最大収縮 ＋ 保持 2 種目 × 1 枚）を一括生成（docs/ANATOMY_PROMPTS.md も出力）
 tools/yaw_audit.py    種目ごとにカメラ向き（0 / 45 / 80° など）を変えて結果を比較する監査ツール
 mobile/               スマホ PWA（静的ファイルのみ）
   js/engine/          ライブ解析エンジン（context / segmenter / scoring / ghost / contour / One Euro、
                       gate.js = カウントのゲート: 必須関節・カメラ操作中のロック）
   js/exercises/       36 種目の JS 実装（1 種目 1 ファイル、index.js に 1 行登録）と specs.generated.js（自動生成）
   js/app.js           シェル（4 タブ・起動処理）。core.js は共有状態と小さな UI 部品
-  js/data/            記録のロジック（DOM なし）: stats.js（1RM・負荷量・カレンダー・PR・CSV）、store.js（IndexedDB）、timer.js
-  js/ui/              画面: home / record / history / settings、sheets（日別詳細・RM 計算機）、timerui、charts、
-                      art.js（画像 or SVG フォールバック）、svgart.js、pictograms.generated.js（自動生成）
+  js/data/            ロジック（DOM なし）: stats.js（1RM・負荷量・カレンダー・PR・CSV）、store.js（IndexedDB）、timer.js、
+                      guide.js（種目一覧の検索・絞り込み、フォームガイドの姿勢切替）
+  js/ui/              画面: home / record / history / settings、guide（種目ガイドのボトムシート）、sheets（日別詳細・RM 計算機）、
+                      timerui、charts、art.js（画像 or SVG フォールバック）、svgart.js、pictograms.generated.js（自動生成）
   js/capture.js       AI カメラ（全画面オーバーレイ）。撮影したセットを記録へ渡す。countdown.js は開始カウントダウン
   js/hud.js, pose.js, camera.js, audio.js, report.js, report_css.js（自動生成）
-  assets/             アートワーク（manifest.json が一覧。icons/ は PWA アイコン）
+  assets/             アートワーク（manifest.json が一覧。icons/ は PWA アイコン、anatomy/ は解剖フォームガイドとその一覧）
   sw.js, manifest.json, demo/（全 36 種目の合成ランドマーク。js/demo.js が復号）
   tests/run_stream.mjs  ランドマーク列をブラウザと同じ経路で流す Node ランナー
   tests/log.test.mjs    記録ロジックの単体テスト / tests/e2e_log.mjs  ヘッドレス Chrome での通しテスト
+  tests/guide.test.mjs  種目一覧の検索・絞り込みとフォームガイドの姿勢切替の単体テスト
   tests/gate.test.mjs   カウントのガードの単体テスト / tests/gate_stream.mjs  ジムで起きる状況を再現したセットの再生
 ```
 
@@ -267,7 +305,7 @@ pytest -q
 HUD 動画書き出し（フレーム数・状態色）、HTML/PDF レポート（空状態・1 レップ・計測対象外の折りたたみを含む）、パイプライン E2E、Web API、CLI、
 `docs/ADD_EXERCISE.md` のテンプレートがそのまま登録・解析できること。
 
-`tests/test_specs.py` は、共通仕様・Python の種目定義・JS の種目定義の三者が種目ごとに完全一致すること（しきい値・許容幅・減点・文言・バリエーション・ゴースト）と、生成物（`specs.generated.js`、README の種目表）が最新であることを検証します。
+`tests/test_specs.py` は、共通仕様・Python の種目定義・JS の種目定義の三者が種目ごとに完全一致すること（しきい値・許容幅・減点・文言・バリエーション・ゴースト・主働筋・HOW TO）と、生成物（`specs.generated.js`、README の種目表）が最新であることを検証します。
 
 `tests/test_mobile_parity.py` は、36 種目の合成シナリオを「スマホが受け取る生のランドマーク列」として書き出し、Node.js でモバイル版のライブパイプラインに 1 フレームずつ流します。
 その結果が Python 版と一致するかを検証します。比較するのは次の項目です。
@@ -294,9 +332,14 @@ HUD 動画書き出し（フレーム数・状態色）、HTML/PDF レポート�
 
 `tests/test_mobile_app.py` は、トレーニング記録の部分を検証します。
 - `mobile/tests/log.test.mjs`: 推定 1RM、単位換算、カレンダー、総負荷量（7 日 / 28 日 / 週別）、PR、前回記録、CSV、IndexedDB と同じ API のインメモリ保存でのエクスポート / インポート、タイマー。
-- `mobile/tests/e2e_log.mjs`: ヘッドレス Chrome（スマホ幅）でアプリを実際に操作します。4 タブ、セット表の入力、`kg / lbs`、タイマーの完了通知、AI カメラ（合成デモ）の結果がアクティブ行に入り次の行へ進んでタイマーが始まること、プランクの保持秒数、履歴グラフ、保存済みレポートの再表示、**再読み込み後もデータが残ること**、JSON エクスポート → 全削除 → インポートでの復元、Service Worker のプリキャッシュ、画像がある場合の表示と欠けた画像の SVG フォールバック。Chrome / Edge が無い環境ではスキップされます（`FORMLENS_CHROME` で実行ファイルを指定できます）。
+- `mobile/tests/guide.test.mjs`: 種目一覧の検索（かな・全角半角・大文字小文字の正規化、複数語の AND、筋肉名・部位での検索）、部位での絞り込み、姿勢ラベル（ボトム / 最大収縮 / 保持）、フォームガイドの 1.5 秒切替・一時停止・手動切替。
+- `mobile/tests/e2e_log.mjs`: ヘッドレス Chrome（スマホ幅）でアプリを実際に操作します。4 タブ、種目一覧の検索と部位ピル、種目ガイド（黒基調のシート、クロスフェード、一時停止、矢印、HOW TO、「この種目を記録・撮影する」）、セット表の入力、`kg / lbs`、タイマーの完了通知、AI カメラ（合成デモ）の結果がアクティブ行に入り次の行へ進んでタイマーが始まること、プランクの保持秒数、履歴グラフ、保存済みレポートの再表示、**再読み込み後もデータが残ること**、JSON エクスポート → 全削除 → インポートでの復元、Service Worker のプリキャッシュ、画像がある場合の表示と欠けた画像のフォールバック（解剖画像 → 種目アイコン → SVG、姿勢が片方だけの種目）。Chrome / Edge が無い環境ではスキップされます（`FORMLENS_CHROME` で実行ファイルを指定できます）。
 
 `tests/test_asset_generator.py` は、アセット生成スクリプトをダミーの API 応答で検証します（45 点のプロンプト、1K 透過 PNG のリクエスト、参照画像の添付、既存スキップ、失敗分のみのリトライ、PWA アイコンの合成、`manifest.json`、キーが無いときは API を呼ばないこと）。
+
+`tests/test_anatomy_generator.py` は、解剖フォームガイドの生成スクリプトを同じくダミーの API 応答で検証します（70 点のプロンプト、保持種目は 1 枚だけでアニメーション無し、1K PNG のリクエスト、マスタースタイル画像の添付、開始姿勢からのマルチターン編集と 1 回編集へのフォールバック、`--only`、既存スキップと中断後の再開、失敗分のみのリトライ、縮小版と `manifest.json`、ペアからのループアニメーション（WebP / GIF のフレーム構成・時間・作り直し）、キーが無いときは API を呼ばないこと）。
+
+`tests/test_web_guide.py` は、PC 版の種目ガイドを検証します。`/api/exercises` の主働筋・HOW TO、`/api/anatomy` と `/assets/anatomy/...`（種目ガイドの画像以外は配信しないこと）、そしてヘッドレス Chrome でのページ操作（丸サムネイル、検索、ガイドのビューア・HOW TO・「この種目を選択する」、狭い画面でのボトムシート表示）です。
 
 Node.js が無い環境ではスキップされます。
 

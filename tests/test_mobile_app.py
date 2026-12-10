@@ -61,6 +61,29 @@ def test_log_logic_has_no_unlisted_failures(logic):
 
 
 # ---------------------------------------------------------------------------
+# exercise list search / filter, form-guide viewer cycle
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def guide_logic():
+    out = subprocess.run([NODE, str(MOBILE / "tests" / "guide.test.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert out.returncode == 0, out.stderr[-2000:]
+    return json.loads(out.stdout)
+
+
+@pytest.mark.parametrize("case", [
+    "fold", "list_is_complete", "filter_by_part", "search", "search_within_part", "part_short", "pose_label",
+    "cycle_auto", "cycle_manual", "cycle_single_frame",
+])
+def test_guide_logic(guide_logic, case):
+    assert case in guide_logic, f"case {case} did not run"
+    assert guide_logic[case] is None, guide_logic[case]
+
+
+def test_guide_logic_has_no_unlisted_failures(guide_logic):
+    assert [k for k, v in guide_logic.items() if v is not None] == []
+
+
+# ---------------------------------------------------------------------------
 # static wiring
 # ---------------------------------------------------------------------------
 def _module_graph(entry: Path) -> set[Path]:
@@ -133,9 +156,16 @@ def test_pictograms_are_generated_for_every_exercise():
 # ---------------------------------------------------------------------------
 # the app in a browser
 # ---------------------------------------------------------------------------
-# generated images as the asset generator leaves them: four exist, one is listed but missing
-ASSET_OVERLAY = ["exercises/squat.png", "exercises/deadlift.png", "body_parts/legs.png", "ui/camera-ready.png", "ui/empty-report.png"]
+# generated images as the asset generator leaves them: five exist, one is listed but missing
+ASSET_OVERLAY = ["exercises/squat.png", "exercises/curl.png", "exercises/deadlift.png", "body_parts/legs.png", "ui/camera-ready.png", "ui/empty-report.png"]
 ASSET_MISSING = "exercises/deadlift.png"
+# anatomy form guides as scripts/generate_anatomy_nb3.py leaves them part-way: a full pair with its
+# thumbnail, a start picture alone, a pair whose peak picture is listed but missing, a
+# listed-but-missing picture of an exercise that has nothing else (its icon is missing too), and
+# a hold (isometric exercise) that is still listed with the set-up picture it used to have
+ANATOMY_OVERLAY = ["squat_start.png", "squat_peak.png", "thumb/squat.png", "bench_press_start.png", "row_start.png", "row_peak.png", "deadlift_peak.png",
+                   "side_plank_start.png", "side_plank_peak.png"]
+ANATOMY_MISSING = ("row_peak.png", "deadlift_peak.png")
 
 
 class _Server(http.server.SimpleHTTPRequestHandler):
@@ -146,13 +176,14 @@ class _Server(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
-        if path == "/assets/manifest.json":
-            return self._send(200, "application/json", json.dumps({"files": ASSET_OVERLAY}).encode())
-        rel = path.removeprefix("/assets/")
-        if path.startswith("/assets/") and rel in ASSET_OVERLAY:
-            if rel == ASSET_MISSING:
-                return self._send(404, "text/plain", b"not found")
-            return self._send(200, "image/png", (MOBILE / "assets" / "icons" / "icon-192.png").read_bytes())
+        for prefix, files, missing in (("/assets/anatomy/", ANATOMY_OVERLAY, ANATOMY_MISSING), ("/assets/", ASSET_OVERLAY, (ASSET_MISSING,))):
+            if path == prefix + "manifest.json":
+                return self._send(200, "application/json", json.dumps({"files": files}).encode())
+            rel = path.removeprefix(prefix)
+            if path.startswith(prefix) and rel in files:
+                if rel in missing:
+                    return self._send(404, "text/plain", b"not found")
+                return self._send(200, "image/png", (MOBILE / "assets" / "icons" / "icon-192.png").read_bytes())
         return super().do_GET()
 
     def _send(self, status, ctype, body):
@@ -182,7 +213,8 @@ def e2e():
 
 
 E2E_CHECKS = [
-    "four_tabs", "indexeddb", "home_dashboard", "dark_theme", "rm_calculator", "picker", "set_row_e1rm", "inherit_step_copy",
+    "four_tabs", "indexeddb", "home_dashboard", "dark_theme", "rm_calculator", "picker", "picker_search", "exercise_sheet", "guide_viewer",
+    "guide_frames_fallback", "guide_hold_is_one_still_picture", "guide_how_to", "guide_from_workout", "set_row_e1rm", "inherit_step_copy",
     "kg_lbs", "timer_controls", "timer_done_signal", "capture_overlay", "capture_settings_view_and_countdown", "capture_settings_saved",
     "countdown_can_be_cancelled", "countdown_then_session", "demo_starts_without_countdown_or_manual_view", "timer_reset_on_start", "demo_finished",
     "camera_fills_row", "camera_next_row_and_timer", "back_on_workout", "stored_report", "isometric_demo_finished", "isometric_hold_logged",

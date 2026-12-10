@@ -5,6 +5,27 @@ export default {
   "schema": 1,
   "body_parts": {"legs": "脚・臀部", "chest": "胸", "back": "背中", "shoulders": "肩", "arms": "腕", "core": "体幹"},
   "camera_labels": {"side": "側面", "front": "正面", "back": "背面", "oblique": "斜め前"},
+  "muscles": {
+    "quadriceps": "大腿四頭筋",
+    "gluteus_maximus": "大臀筋",
+    "hamstrings": "ハムストリングス",
+    "erector_spinae": "脊柱起立筋",
+    "pectoralis_major": "大胸筋",
+    "upper_pectoralis": "大胸筋上部",
+    "anterior_deltoid": "三角筋前部",
+    "lateral_deltoid": "三角筋中部",
+    "posterior_deltoid": "三角筋後部",
+    "latissimus_dorsi": "広背筋",
+    "rhomboids": "菱形筋",
+    "trapezius": "僧帽筋",
+    "biceps": "上腕二頭筋",
+    "brachialis": "上腕筋",
+    "brachioradialis": "腕橈骨筋",
+    "triceps": "上腕三頭筋",
+    "rectus_abdominis": "腹直筋",
+    "obliques": "腹斜筋",
+    "hip_flexors": "腸腰筋"
+  },
   "exercises": {
     "squat": {
       "name": "SQUAT",
@@ -14,6 +35,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "深さ・バー軌道・体幹前傾・バットウィンク・エキセントリック速度を評価",
+      "primary_muscles": ["quadriceps", "gluteus_maximus"],
+      "how_to": {
+        "points": ["足は肩幅、つま先はやや外向き。バーは足の中央（ミッドフット）の真上を上下させる", "股関節と膝を同時に曲げ、膝はつま先と同じ向きに開く", "太ももが床と平行になる深さまで下ろし、足裏全体で床を押して立つ"],
+        "breathing": "下ろす前に大きく吸って腹圧をかけ、立ち上がりの後半で吐く",
+        "ng": ["膝が内側に入る（ニーイン）", "ボトムで腰が丸まる（バットウィンク）", "かかとが浮いて上体が前に倒れすぎる"]
+      },
       "first_phase": "eccentric",
       "min_rom": 10.0,
       "excursion_unit": "cm",
@@ -140,6 +167,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side", "oblique", "front"],
       "description_ja": "前脚の膝角度とボトム深度・体幹の前傾/反り・テンポ・ニーイン（正面/斜め）を評価",
+      "primary_muscles": ["quadriceps", "gluteus_maximus"],
+      "how_to": {
+        "points": ["前足はベンチから大股1歩分。後ろ足は甲をベンチに乗せ、体重の大半を前足にかける", "前膝をつま先と同じ向きに保ち、真下に沈む", "前ももが床と平行になるまで下ろし、前足のかかとで押して立つ"],
+        "breathing": "下ろしながら吸い、立ち上がりながら吐く",
+        "ng": ["前膝が内側に入る", "後ろ足で蹴って立ち上がる", "上体が左右にぶれる"]
+      },
       "first_phase": "eccentric",
       "min_rom": 8.0,
       "excursion_unit": "cm",
@@ -254,6 +287,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "コンベンショナル/スモウの自動分類・バー軌道(ミッドフット直上)・背中の丸まり(輪郭)・腰先行上がり・ロックアウト(腰の反りすぎ)・テンポを評価",
+      "primary_muscles": ["gluteus_maximus", "hamstrings", "erector_spinae"],
+      "how_to": {
+        "points": ["バーは足の中央の真上。すねがバーに触れる位置で握る", "背中をまっすぐに固め、胸を張ってから足で床を押す", "バーを体に沿わせて引き上げ、最後は股関節を伸ばし切って直立する"],
+        "breathing": "引く前に吸って腹圧を高め、立ち切ってから吐く",
+        "ng": ["背中（腰）が丸まる", "バーが体から離れる", "先にお尻だけが上がる"]
+      },
       "first_phase": "concentric",
       "min_rom": 15.0,
       "excursion_unit": "cm",
@@ -415,6 +454,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "ヒップヒンジの深さ(股関節屈曲角)・膝の曲がりすぎ(スクワット化)・腰部の丸まり(輪郭)・バーの脚沿い軌道・エキセントリック速度を評価",
+      "primary_muscles": ["hamstrings", "gluteus_maximus"],
+      "how_to": {
+        "points": ["膝は軽く曲げたまま固定し、お尻を後ろへ引いて上体を倒す", "バーは太ももからすねに沿わせて下ろす", "もも裏が十分に伸びた位置（膝下あたり）で切り返す"],
+        "breathing": "下ろしながら吸い、股関節を伸ばして戻りながら吐く",
+        "ng": ["腰が丸まる", "膝を曲げすぎてスクワットになる", "バーが体から離れる"]
+      },
       "first_phase": "eccentric",
       "min_rom": 12.0,
       "excursion_unit": "cm",
@@ -517,6 +562,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "トップでの股関節完全伸展(肩-腰-膝の水平ライン)・腰の反りすぎ(過伸展)・ボトムの可動域・すねの垂直・テンポを評価",
+      "primary_muscles": ["gluteus_maximus"],
+      "how_to": {
+        "points": ["肩甲骨の下あたりをベンチに当て、トップで膝が90°になる位置に足を置く", "あごを引いて肋骨を締め、かかとで床を押してお尻を持ち上げる", "トップで肩・腰・膝を一直線にし、お尻を1秒締める"],
+        "breathing": "持ち上げながら吐き、下ろしながら吸う",
+        "ng": ["トップで腰を反らせる", "つま先重心になる", "可動域が浅く、お尻を締め切らない"]
+      },
       "first_phase": "concentric",
       "min_rom": 8.0,
       "excursion_unit": "cm",
@@ -629,6 +680,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side", "oblique"],
       "description_ja": "バック/フロントの自動分類・前脚と後脚の膝角度(ボトム深度)・体幹の前後傾きとブレ・上下軌道・テンポ・ニーイン(斜め/正面)を評価",
+      "primary_muscles": ["quadriceps", "gluteus_maximus"],
+      "how_to": {
+        "points": ["大きく1歩踏み出し、上体を立てたまま真下に沈む", "前膝はつま先と同じ向き。後ろ膝は床すれすれまで下ろす", "前足のかかとで床を押して元の位置に戻る"],
+        "breathing": "下ろしながら吸い、押し戻しながら吐く",
+        "ng": ["前膝が内側に入る", "歩幅が狭く、膝がつま先より大きく前に出る", "上体が前に倒れる"]
+      },
       "first_phase": "eccentric",
       "min_rom": 8.0,
       "excursion_unit": "cm",
@@ -752,6 +809,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "ボトムでの腰浮き・骨盤後傾(バットウィンク)・トップでの膝のロックアウト(過伸展)・ボトム深度・テンポを評価",
+      "primary_muscles": ["quadriceps", "gluteus_maximus"],
+      "how_to": {
+        "points": ["腰とお尻をシートに密着させ、足は肩幅でプレートの中央に置く", "膝をつま先と同じ向きに曲げ、膝が90°前後になるまで下ろす", "足裏全体で押し、膝は伸ばし切る手前で止める"],
+        "breathing": "下ろしながら吸い、押しながら吐く",
+        "ng": ["下ろしすぎてお尻がシートから浮く", "膝をロックして伸ばし切る", "膝が内側に入る"]
+      },
       "first_phase": "eccentric",
       "min_rom": 30.0,
       "excursion_unit": "deg",
@@ -835,6 +898,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "バー軌道(Jカーブ)・ボトム深さ/バウンス・前腕の垂直性・臀部浮き・エキセントリック速度を評価",
+      "primary_muscles": ["pectoralis_major"],
+      "how_to": {
+        "points": ["肩甲骨を寄せて下げ、胸を張る。足は床にしっかり着ける", "バーは胸の下部に向けて下ろし、前腕を床と垂直に保つ", "胸に軽く触れたら、肩の真上に向かって押し上げる"],
+        "breathing": "下ろしながら吸い、押し上げながら吐く",
+        "ng": ["お尻がベンチから浮く", "肘を真横に開きすぎる（肩に負担がかかる）", "バーを胸でバウンドさせる"]
+      },
       "first_phase": "eccentric",
       "min_rom": 8.0,
       "excursion_unit": "cm",
@@ -939,6 +1008,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side", "oblique", "front"],
       "description_ja": "ボトムのROM・前腕の垂直性・トップの安定性・エキセントリック速度・左右対称性を評価",
+      "primary_muscles": ["pectoralis_major"],
+      "how_to": {
+        "points": ["肩甲骨を寄せ、ダンベルを胸の真上で構える", "肘を斜め下に開きながら、胸の横まで深く下ろす", "弧を描くように押し上げ、トップでダンベル同士をぶつけない"],
+        "breathing": "下ろしながら吸い、押し上げながら吐く",
+        "ng": ["手首が反って前腕が傾く", "下ろしが浅い", "左右の高さがずれる"]
+      },
       "first_phase": "eccentric",
       "min_rom": 8.0,
       "excursion_unit": "cm",
@@ -1049,6 +1124,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "頭〜肩〜腰〜足首の一直線(腰落ち/尻上がり)・胸の深さ・肘角度・テンポを評価",
+      "primary_muscles": ["pectoralis_major", "triceps"],
+      "how_to": {
+        "points": ["手は肩幅よりやや広く、頭からかかとまで一直線に保つ", "肘を体から45°ほど開き、胸が床すれすれになるまで下ろす", "お腹とお尻を締めたまま、床を押して戻る"],
+        "breathing": "下ろしながら吸い、押し上げながら吐く",
+        "ng": ["腰が落ちる（反る）", "お尻が上がる", "首だけを前に出して浅く動く"]
+      },
       "first_phase": "eccentric",
       "min_rom": 6.0,
       "excursion_unit": "cm",
@@ -1157,6 +1238,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "体幹前傾によるフォーム分類(胸/三頭)・ボトム深さ(肩と肘の高さ)・肩のすくみ・テンポを評価",
+      "primary_muscles": ["pectoralis_major", "triceps"],
+      "how_to": {
+        "points": ["肩をすくめずに下げ、上体をやや前傾させる", "肘が90°、上腕が床と平行になるまで下ろす", "体を振らずに、手のひらでバーを押して肘を伸ばす"],
+        "breathing": "下ろしながら吸い、押し上げながら吐く",
+        "ng": ["肩がすくんで前に出る", "下ろしすぎて肩を痛める", "反動で体を振る"]
+      },
       "first_phase": "eccentric",
       "min_rom": 8.0,
       "excursion_unit": "cm",
@@ -1257,6 +1344,8 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "ベンチ角に対する前腕の垂直性・ボトムのROM(体幹ライン基準の肘の深さ)・肘の開きすぎ/ブレ・臀部浮き・エキセントリック速度を評価（バーベル/ダンベル共通、ベンチ角で分類）",
+      "primary_muscles": ["upper_pectoralis", "anterior_deltoid"],
+      "how_to": {"points": ["ベンチは30°前後。肩甲骨を寄せて胸を張る", "鎖骨の少し下（胸の上部）に向けて下ろす", "前腕を垂直に保ち、真上へ押し上げる"], "breathing": "下ろしながら吸い、押し上げながら吐く", "ng": ["ベンチ角度が急すぎて肩の種目になる", "お尻が浮く", "肩がすくむ"]},
       "first_phase": "eccentric",
       "min_rom": 8.0,
       "excursion_unit": "cm",
@@ -1384,6 +1473,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["front", "oblique"],
       "description_ja": "肘角度の維持(プレス化検知)・ボトムでの肩の開きすぎ/ストレッチ不足・左右対称性・肩ラインの傾き・テンポを評価（ダンベルフライは足側から、ケーブルフライは正面から撮影。手を閉じた位置から開いて戻すまでを 1 レップと数えます）",
+      "primary_muscles": ["pectoralis_major"],
+      "how_to": {
+        "points": ["肘を軽く曲げた角度のまま固定し、大きな弧を描いて開く", "胸が十分に伸びる位置（手が胸の高さ）まで開く", "胸を寄せる意識で、同じ弧をたどって閉じる"],
+        "breathing": "開きながら吸い、閉じながら吐く",
+        "ng": ["肘を曲げ伸ばししてプレスになる", "開きすぎて肩を痛める", "肩がすくむ"]
+      },
       "first_phase": "eccentric",
       "min_rom": 20.0,
       "excursion_unit": "deg",
@@ -1507,6 +1602,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side", "oblique"],
       "description_ja": "肩のすくみ(僧帽筋代償)・肘の高さ維持・フルROM(ストレッチ/押し切り・閉じ切り)・エキセントリック制御を評価（肘が伸びるかどうかでペックフライ/チェストプレスを自動分類）",
+      "primary_muscles": ["pectoralis_major"],
+      "how_to": {
+        "points": ["グリップが胸の高さに来るよう、シートの高さを合わせる", "背中をパッドにつけ、胸を張ったまま押す（閉じる）", "押し切ったところで1秒止め、ゆっくり戻す"],
+        "breathing": "押しながら吐き、戻しながら吸う",
+        "ng": ["肩が前に出て背中が丸まる", "反動で押す", "戻しが速く、可動域が浅い"]
+      },
       "first_phase": "concentric",
       "min_rom": 12.0,
       "excursion_unit": "cm",
@@ -1683,6 +1784,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["back", "side"],
       "description_ja": "プルアップ/チンアップの分類・ボトム伸展〜トップ引き切り(ROM)・キッピング検知・エキセントリック制御を評価",
+      "primary_muscles": ["latissimus_dorsi"],
+      "how_to": {
+        "points": ["肩幅よりやや広く握り、肩甲骨を下げてから引き始める", "肘を脇腹に引きつけるように、胸をバーへ近づける", "あごがバーを越えたら、反動を使わずゆっくり下ろす"],
+        "breathing": "引き上げながら吐き、下ろしながら吸う",
+        "ng": ["反動（キッピング）で上がる", "肩がすくむ", "下ろしが浅く、肘を伸ばし切らない"]
+      },
       "first_phase": "concentric",
       "min_rom": 10.0,
       "excursion_unit": "cm",
@@ -1797,6 +1904,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["back", "side"],
       "description_ja": "引き切り位置(ROM)・過度な体幹後傾(チーティング)・肩のすくみ・左右対称性・テンポを評価",
+      "primary_muscles": ["latissimus_dorsi"],
+      "how_to": {
+        "points": ["太ももをパッドで固定し、胸を張って軽く後傾する", "肩甲骨を下げ、肘を脇腹へ引きつけるようにバーを鎖骨へ引く", "腕が伸び切るまでゆっくり戻し、広背筋を伸ばす"],
+        "breathing": "引きつけながら吐き、戻しながら吸う",
+        "ng": ["上体を大きく後ろに倒して反動で引く", "肩がすくむ", "腕だけで引く"]
+      },
       "first_phase": "concentric",
       "min_rom": 12.0,
       "excursion_unit": "cm",
@@ -1933,6 +2046,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "ベントオーバー/シーテッド/ワンハンドの自動分類・上体起こし(チーティング)・腰の丸まり(輪郭)・肘の引き切り・テンポを評価",
+      "primary_muscles": ["latissimus_dorsi", "rhomboids"],
+      "how_to": {
+        "points": ["背中をまっすぐに保ち、上体の角度を固定する", "肘を後ろへ引き、みぞおちからへそのあたりに引きつける", "肩甲骨を寄せ切ってから、ゆっくり戻す"],
+        "breathing": "引きつけながら吐き、戻しながら吸う",
+        "ng": ["腰が丸まる", "上体を起こして反動で引く", "腕だけで引いて肩甲骨が動かない"]
+      },
       "first_phase": "concentric",
       "min_rom": 10.0,
       "excursion_unit": "cm",
@@ -2022,6 +2141,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "引き切り時の肘の高さ(肩ライン維持)・肩の外旋ポジション(前腕の立ち)・体幹後傾チーティング・肘の引き切り・テンポを評価",
+      "primary_muscles": ["posterior_deltoid", "trapezius"],
+      "how_to": {
+        "points": ["ロープを目から額の高さに引く。肘は手より高く保つ", "引きながら肩甲骨を寄せ、手を耳の横まで開く", "腰を反らさず、ゆっくり腕を伸ばして戻す"],
+        "breathing": "引きつけながら吐き、戻しながら吸う",
+        "ng": ["肘が下がってローイングになる", "上体を後ろに倒して引く", "重すぎて引き切れない"]
+      },
       "first_phase": "concentric",
       "min_rom": 35.0,
       "excursion_unit": "deg",
@@ -2153,6 +2278,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "肘角度の固定性(曲げすぎ＝プレスダウン化)・体幹の前傾維持とブレ・フルROM(トップのストレッチ〜太ももまでの引き切り)・テンポを評価",
+      "primary_muscles": ["latissimus_dorsi"],
+      "how_to": {
+        "points": ["肘を軽く曲げた角度で固定し、腕を伸ばしたまま動かす", "肩を支点に、弧を描いてバーを太ももまで引き下ろす", "広背筋の伸びを感じながら、頭の高さまでゆっくり戻す"],
+        "breathing": "引き下ろしながら吐き、戻しながら吸う",
+        "ng": ["肘を曲げ伸ばしして腕の種目になる", "上体の反動を使う", "肩がすくむ"]
+      },
       "first_phase": "concentric",
       "min_rom": 40.0,
       "excursion_unit": "deg",
@@ -2260,6 +2391,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "股関節主導のヒンジ(腰部輪郭・頭〜腰のライン)・トップの過伸展(腰反り)・ボトムROM・テンポを評価。45°/水平ベンチを自動分類",
+      "primary_muscles": ["erector_spinae", "gluteus_maximus"],
+      "how_to": {
+        "points": ["パッドの上端を股関節の少し下に合わせる", "背中をまっすぐに保ち、股関節から上体を倒す", "体が一直線になるところまで起こして止める"],
+        "breathing": "倒しながら吸い、起こしながら吐く",
+        "ng": ["トップで腰を反らせすぎる", "反動で勢いよく起き上がる", "背中を丸めたまま動く"]
+      },
       "first_phase": "eccentric",
       "min_rom": 25.0,
       "excursion_unit": "deg",
@@ -2382,6 +2519,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "膝角度によるストリクト/プッシュプレス分類・腰の反り(輪郭)・肘ロックアウト・ミッドフット直上フィニッシュ・エキセントリック速度を評価",
+      "primary_muscles": ["anterior_deltoid", "lateral_deltoid"],
+      "how_to": {
+        "points": ["お腹とお尻を締め、バー（ダンベル）を鎖骨の高さで構える", "顔を少し引いて真上に押し、通過したら頭を前に戻す", "トップで重りが肩と足の中央の真上に来るようにする"],
+        "breathing": "押し上げながら吐き、下ろしながら吸う",
+        "ng": ["腰を反らせて押す", "重りが前に流れる", "肘を伸ばし切らない"]
+      },
       "first_phase": "concentric",
       "min_rom": 12.0,
       "excursion_unit": "cm",
@@ -2503,6 +2646,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["front"],
       "description_ja": "腕の挙上角度(肩の高さ基準)・肩のすくみ・体幹の反動・肘角度の安定性・左右対称性を評価",
+      "primary_muscles": ["lateral_deltoid"],
+      "how_to": {
+        "points": ["肘を軽く曲げ、やや遠くへ振り出すように真横へ上げる", "肩の高さで止め、肩はすくめない", "反動を使わず、2〜3秒かけて下ろす"],
+        "breathing": "上げながら吐き、下ろしながら吸う",
+        "ng": ["肩がすくんで僧帽筋に効いてしまう", "上体の反動で振り上げる", "手首が肘より高くなる"]
+      },
       "first_phase": "concentric",
       "min_rom": 30.0,
       "excursion_unit": "deg",
@@ -2619,6 +2768,8 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "体幹のスイング(後傾反動)・挙上高さ(肩ライン基準)・肘角度の安定性・エキセントリック制御を評価",
+      "primary_muscles": ["anterior_deltoid"],
+      "how_to": {"points": ["体幹を固め、腕を伸ばしたまま正面に上げる", "肩の高さ（腕が床と平行）で止める", "太ももの前までゆっくり下ろす"], "breathing": "上げながら吐き、下ろしながら吸う", "ng": ["上体を後ろに反らせて振り上げる", "肩より高く上げすぎる", "肩がすくむ"]},
       "first_phase": "concentric",
       "min_rom": 30.0,
       "excursion_unit": "deg",
@@ -2706,6 +2857,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side", "back"],
       "description_ja": "ベントオーバー/ケーブルの自動分類・上体前傾角度の維持(起き上がりチーティング)・肩のすくみ・腕の引き上げ軌道と反動・テンポを評価",
+      "primary_muscles": ["posterior_deltoid"],
+      "how_to": {
+        "points": ["上体を床と平行近くまで倒し、背中をまっすぐ保つ", "肘を軽く曲げ、肘から真横へ開くように上げる", "肩甲骨を寄せすぎず、肩の後ろで上げる"],
+        "breathing": "上げながら吐き、下ろしながら吸う",
+        "ng": ["上体が起き上がる", "肩甲骨を寄せて背中の種目になる", "反動で振り上げる"]
+      },
       "first_phase": "concentric",
       "min_rom": 25.0,
       "excursion_unit": "deg",
@@ -2938,6 +3095,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["front"],
       "description_ja": "肘が手首より高い位置を保てているか・肩のすくみ・過度な高挙上(インピンジメント注意)・左右対称性・テンポを評価",
+      "primary_muscles": ["lateral_deltoid", "trapezius"],
+      "how_to": {
+        "points": ["肩幅程度で握り、バーを体に沿わせて引き上げる", "肘を手首より高く保ち、肘から引く", "肘が肩の高さに来たら止め、ゆっくり下ろす"],
+        "breathing": "引き上げながら吐き、下ろしながら吸う",
+        "ng": ["肘を肩より高く上げすぎる（肩を痛めやすい）", "手幅が狭すぎる", "上体の反動を使う"]
+      },
       "first_phase": "concentric",
       "min_rom": 12.0,
       "excursion_unit": "cm",
@@ -3092,6 +3255,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "肘の固定性(前後ブレ)・上体のスイング・フルROM(伸展〜収縮)・エキセントリック速度を評価",
+      "primary_muscles": ["biceps"],
+      "how_to": {
+        "points": ["肘を体の横に固定し、肘から先だけを動かす", "手首をまっすぐに保ち、肩の前まで巻き上げる", "2〜3秒かけて下ろし、肘が伸び切る手前まで戻す"],
+        "breathing": "巻き上げながら吐き、下ろしながら吸う",
+        "ng": ["上体を反らせて反動で上げる", "肘が前後に動く", "下ろしが速い"]
+      },
       "first_phase": "concentric",
       "min_rom": 40.0,
       "excursion_unit": "deg",
@@ -3203,6 +3372,8 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "肘の固定性(前後ブレ)・ボトムの完全伸展・上体の被せすぎ(体重乗せ)・テンポを評価",
+      "primary_muscles": ["triceps"],
+      "how_to": {"points": ["肘を脇腹に固定し、上腕は動かさない", "肘を伸ばし切るまで押し下げ、1秒止める", "前腕が床と平行より少し上になるまでゆっくり戻す"], "breathing": "押し下げながら吐き、戻しながら吸う", "ng": ["肘が前後に動く", "上体をかぶせて体重で押す", "戻しが浅い"]},
       "first_phase": "concentric",
       "min_rom": 35.0,
       "excursion_unit": "deg",
@@ -3313,6 +3484,8 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "肘の前後ブレ(固定性)・上体スイング・フルROM(伸展〜収縮)・エキセントリック速度を評価",
+      "primary_muscles": ["brachioradialis", "brachialis"],
+      "how_to": {"points": ["手のひらを向かい合わせ、親指を上にして握る", "肘を体の横に固定して巻き上げる", "手首を返さず、ゆっくり下ろす"], "breathing": "巻き上げながら吐き、下ろしながら吸う", "ng": ["手首が回ってしまう", "肘が前に出る", "反動を使う"]},
       "first_phase": "concentric",
       "min_rom": 40.0,
       "excursion_unit": "deg",
@@ -3412,6 +3585,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "肘の固定性(体幹ライン基準の前方への流れ)・ボトムのフルストレッチ(肘の伸展と腕の後方位置)・トップの収縮・上体の浮き・下降テンポを評価",
+      "primary_muscles": ["biceps"],
+      "how_to": {
+        "points": ["背中と頭をベンチにつけ、腕を真下に垂らして上腕二頭筋を伸ばす", "上腕を垂直のまま動かさず、肘から先だけで巻き上げる", "ゆっくり下ろし、肘が伸びる手前まで戻す"],
+        "breathing": "巻き上げながら吐き、下ろしながら吸う",
+        "ng": ["肘が前に出る", "肩がベンチから浮く", "下ろしが速く、ストレッチがかからない"]
+      },
       "first_phase": "concentric",
       "min_rom": 40.0,
       "excursion_unit": "deg",
@@ -3508,6 +3687,8 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "上腕の垂直固定と肘の前後ブレ・ボトムのストレッチ深度・トップの完全伸展・上体の後傾・下降テンポを評価",
+      "primary_muscles": ["triceps"],
+      "how_to": {"points": ["上腕を耳の横で垂直に保ち、肘を外に開かない", "肘だけを曲げて、重りを頭の後ろへ深く下ろす", "肘を伸ばし切るまで押し上げる"], "breathing": "下ろしながら吸い、押し上げながら吐く", "ng": ["肘が外に開く", "腰を反らせる", "上腕が前後に動く"]},
       "first_phase": "eccentric",
       "min_rom": 40.0,
       "excursion_unit": "deg",
@@ -3619,6 +3800,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "上腕角度の固定性(肩関節の過度な動き)・ボトムの可動域・トップの完全伸展・下降テンポを評価",
+      "primary_muscles": ["triceps"],
+      "how_to": {
+        "points": ["上腕を床と垂直（やや頭側）に固定する", "肘だけを曲げ、バーを額の上から頭の後ろへ下ろす", "肘を開かずに、元の位置まで伸ばす"],
+        "breathing": "下ろしながら吸い、伸ばしながら吐く",
+        "ng": ["肘が外に開く", "上腕が動いてプルオーバーになる", "バーを勢いよく下ろす"]
+      },
       "first_phase": "eccentric",
       "min_rom": 40.0,
       "excursion_unit": "deg",
@@ -3703,6 +3890,8 @@ export default {
       "mode": "isometric",
       "camera_angle": ["side"],
       "description_ja": "頭〜肩〜骨盤〜足首の直線(腰落ち/尻上がり角度)・肩の落ち込み・保持時間と時間経過によるフォーム維持スコア推移を評価",
+      "primary_muscles": ["rectus_abdominis"],
+      "how_to": {"points": ["肘（手）を肩の真下に置き、床を押す", "頭からかかとまで一直線。お腹とお尻を締める", "視線は床の少し前に向け、首を長く保つ"], "breathing": "息を止めず、浅く一定のリズムで呼吸を続ける", "ng": ["腰が落ちる（反る）", "お尻が上がる", "肩がすくんで首が縮む"]},
       "window_s": 5.0,
       "velocity_point": "hip",
       "velocity_axis": "vertical",
@@ -3826,6 +4015,8 @@ export default {
       "mode": "isometric",
       "camera_angle": ["front", "back"],
       "description_ja": "頭〜肩〜骨盤〜足首の直線(骨盤の落ち込み角度)・体のひねり・支点の位置・保持時間と時間経過によるフォーム維持スコア推移を評価",
+      "primary_muscles": ["obliques"],
+      "how_to": {"points": ["肘（手）を肩の真下に置き、足を重ねる", "腰を持ち上げ、頭から足まで一直線にする", "体が前後に倒れないよう、骨盤を正面に向ける"], "breathing": "息を止めず、浅く一定のリズムで呼吸を続ける", "ng": ["腰が下がる", "お尻が後ろに引ける", "肩がすくむ"]},
       "window_s": 5.0,
       "velocity_point": "hip",
       "variants": [
@@ -3942,6 +4133,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "上半身の振り子スイング(反動)・骨盤の後傾(巻き上げ)到達度・下ろしのエキセントリック制御を評価（レッグレイズ/ニーレイズ自動分類）",
+      "primary_muscles": ["rectus_abdominis", "hip_flexors"],
+      "how_to": {
+        "points": ["肩甲骨を軽く下げてぶら下がり、体の揺れを止める", "骨盤を後傾させながら（腰を丸めながら）脚を持ち上げる", "脚が床と平行になったら、ゆっくり下ろす"],
+        "breathing": "上げながら吐き、下ろしながら吸う",
+        "ng": ["反動で脚を振り上げる", "腰が反ったまま脚だけ上げる", "下ろすときに脱力する"]
+      },
       "first_phase": "concentric",
       "min_rom": 35.0,
       "excursion_unit": "deg",
@@ -4062,12 +4259,18 @@ export default {
     },
     "ab_rollout": {
       "name": "AB WHEEL ROLLOUT",
-      "name_ja": "アブローラー（膝コロ）",
+      "name_ja": "アブローラー",
       "body_part": "core",
       "order": 4,
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "伸び切り時の腰の反り(腰落ち)・最大伸展ROM・伸ばし/戻しのテンポを評価",
+      "primary_muscles": ["rectus_abdominis"],
+      "how_to": {
+        "points": ["背中を軽く丸め、お腹を締めたまま転がす", "腰が反らない範囲で、できるだけ遠くまで伸ばす", "腕ではなく、お腹を縮める力で引き戻す"],
+        "breathing": "伸ばしながら吸い、戻しながら吐く",
+        "ng": ["腰が反って落ちる", "お尻を後ろに引いて戻る", "可動域を欲張って腰を痛める"]
+      },
       "first_phase": "eccentric",
       "min_rom": 15.0,
       "excursion_unit": "cm",
@@ -4192,6 +4395,12 @@ export default {
       "mode": "rep_based",
       "camera_angle": ["side"],
       "description_ja": "股関節の屈曲ではなく背中(胸椎)の丸め込みで動けているか(腰〜背中の屈曲角)・お尻の前後ブレ・テンポを評価",
+      "primary_muscles": ["rectus_abdominis"],
+      "how_to": {
+        "points": ["ロープを頭の横で固定し、腕では引かない", "お尻の位置を変えず、背中を丸めてみぞおちをへそに近づける", "お腹を伸ばしながら、ゆっくり戻す"],
+        "breathing": "丸めながら吐き切り、戻しながら吸う",
+        "ng": ["お尻を後ろに引いて股関節で動く", "腕で引っ張る", "背中がまっすぐのまま動く"]
+      },
       "first_phase": "concentric",
       "min_rom": 12.0,
       "excursion_unit": "deg",

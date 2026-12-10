@@ -317,7 +317,7 @@ Exercise icon: Side plank. The figure is shown holding a side plank on one forea
 Exercise icon: Hanging leg raise. The figure is shown hanging from a pull-up bar with straight arms, straight legs raised forward to horizontal. Camera: side view. The equipment (bar, dumbbells, cable handle, bench or machine) is drawn in teal #14B8A6, the figure in off-white. Style: flat vector pictogram for a dark sports-tracking app (Apple Fitness / WHOOP / Oura feel). One faceless, gender-neutral athletic figure built from smooth rounded shapes with clean, even outlines in off-white #E2E8F0. Exactly one accent colour, teal #14B8A6. No gradients, no texture, no 3D, no photo-realism. Fully transparent background (alpha channel): no backdrop, no floor, no shadow, no frame, no glow outside the subject. No text, letters, numbers, logos or watermark. Subject centred, filling about 80% of the square canvas with even padding; shapes stay readable at 48 px.
 ```
 
-### `exercises/ab_rollout` — アブローラー（膝コロ）（体幹）
+### `exercises/ab_rollout` — アブローラー（体幹）
 
 保存先: `mobile/assets/exercises/ab_rollout.png`
 

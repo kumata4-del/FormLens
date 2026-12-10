@@ -18,3 +18,4 @@ scripts/.generate_assets_state.json
 node_modules/
 coverage/
 .mypy_cache/
+scripts/.generate_anatomy_state.json

@@ -72,6 +72,11 @@ def camera_labels() -> dict:
     return dict(load().get("camera_labels", {}))
 
 
+def muscles() -> dict:
+    """muscle key -> Japanese name (the vocabulary of ``primary_muscles``)."""
+    return dict(load().get("muscles", {}))
+
+
 def as_range(v):
     """JSON [lo, hi] (null = open end) -> tuple, None stays None."""
     return None if v is None else (v[0], v[1])

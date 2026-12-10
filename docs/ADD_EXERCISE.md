@@ -341,6 +341,9 @@ run(seq=seq, frames=lambda: (render(i) for i in range(seq.T)),
 `exercises` の下に種目キーで 1 エントリ追加します。キーはインライン宣言の引数名と同じです。
 
 - 識別: `name`, `name_ja`, `body_part`, `order`, `mode`, `camera_angle`, `description_ja`
+- 種目ガイド（一覧と詳細シートに表示。必須）:
+  - `primary_muscles`: 主働筋のキーを 1〜3 個（先頭が最も主要）。キーは同じファイルの先頭にある `muscles`（キー → 日本語名）から選び、無ければそこに足します
+  - `how_to`: `{"points": [フォームのポイント 3 つ], "breathing": "呼吸", "ng": [NG例 3 つ]}`
 - 動作: `first_phase`, `min_rom`（`excursion` の単位で）, `excursion_unit`（`cm` / `deg`）, `velocity_point`, `velocity_axis`。アイソメトリックは `window_s`
 - `variants`: `{key, label, label_ja}` の配列。既定の 1 つに `"default": true`
 - `rep_angle`: レップ判定の補助角（上記「レップ判定の補助角 `rep_angle`」）
@@ -447,4 +450,5 @@ node mobile/tests/run_stream.mjs stream.json                   # 同じ列を JS
 - [ ] （共通仕様で追加した場合）`python tools/sync_specs.py` を実行した
 - [ ] （共通仕様で追加した場合）`mobile/js/exercises/` に JS 版を追加し、`index.js` に import を足した
 - [ ] （共通仕様で追加した場合）合成シナリオと `expect` を追加し、`test_specs` / `test_exercises` / `test_mobile_parity` / `test_views` / `test_mobile_views` が通る
+- [ ] （共通仕様で追加した場合）`primary_muscles` と `how_to` を書いた。解剖フォームガイドの画像も作るなら `scripts/generate_anatomy_nb3.py` の `POSES` に器具・開始姿勢・ボトム / 最大収縮姿勢・カメラの向きを 1 行足し（`mode: "isometric"` の保持種目は動きが無いので開始姿勢を `None` にして保持姿勢の 1 枚だけ。`muscles` にキーを足したときは `MUSCLE_EN` にも）、`python scripts/generate_anatomy_nb3.py --write-prompts` と `--only <key>` を実行する（画像が無くてもピクトグラムで表示されます）
 - [ ] （共通仕様で追加した場合）`python tools/make_mobile_demos.py <key>` でスマホ版のデモデータ `mobile/demo/<key>.json` を生成した（`test_mobile_demos` が全種目ぶんの存在と再生を検証）

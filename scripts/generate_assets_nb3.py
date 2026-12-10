@@ -184,13 +184,17 @@ def load_items(specs_path: Path = SPECS) -> list[Item]:
 # API
 # ---------------------------------------------------------------------------
 class ApiError(Exception):
-    def __init__(self, message: str, *, status: int | None = None, retry_after: float | None = None):
+    def __init__(self, message: str, *, status: int | None = None, retry_after: float | None = None, reason: str = ""):
         super().__init__(message)
-        self.status, self.retry_after = status, retry_after
+        self.status, self.retry_after, self.reason = status, retry_after, reason
+
+    @property
+    def bad_key(self) -> bool:    # a wrong or expired key is answered with HTTP 400 / API_KEY_INVALID, not with 401
+        return self.reason == "API_KEY_INVALID" or "api key not valid" in str(self).lower()
 
     @property
     def fatal(self) -> bool:      # wrong key / no access to the model: stop the whole run
-        return self.status in (401, 403, 404)
+        return self.status in (401, 403, 404) or self.bad_key
 
     @property
     def transient(self) -> bool:  # worth another try
@@ -238,6 +242,50 @@ def extract_image(response: dict) -> bytes:
         raise AssetError(f"image data is not base64: {e}") from e
 
 
+def error_details(body: str) -> tuple[str, str]:
+    """(message, reason) of an API error body - {"error": {...}}, or the same inside a list."""
+    try:
+        err = json.loads(body)
+        err = (err[0] if isinstance(err, list) else err)["error"]
+        reason = next((d["reason"] for d in err.get("details") or [] if isinstance(d, dict) and isinstance(d.get("reason"), str)), "")
+        return str(err["message"]), reason
+    except Exception:  # noqa: BLE001
+        return body[:300], ""
+
+
+def key_problem(key: str) -> str | None:
+    """Why this value cannot be an API key (None when it may be one). The value itself is never shown."""
+    if not key:
+        return "GEMINI_API_KEY is not set. Set the environment variable and run again (the key is never written to a file)."
+    if not key.isascii() or not key.isprintable() or any(c in key for c in " \"'<>"):
+        return ("GEMINI_API_KEY does not look like an API key: it has characters a key never contains "
+                "(non-ASCII text, spaces, quotes or brackets).\n"
+                "Was the placeholder of the instructions pasted instead of the key itself? Nothing was sent to the API.\n"
+                "GEMINI_API_KEY の値が API キーではありません（日本語・空白・引用符などが含まれています）。"
+                "Google AI Studio で発行したキーの文字列そのものを設定して、同じコマンドをもう一度実行してください。")
+    return None
+
+
+def read_key() -> tuple[str, str | None]:
+    """(key, problem) from the environment; quotes kept by `set GEMINI_API_KEY="..."` in cmd.exe are dropped."""
+    key = os.environ.get("GEMINI_API_KEY", "").strip().strip("\"'").strip()
+    return key, key_problem(key)
+
+
+def key_note() -> str:
+    key, problem = read_key()
+    return "" if not problem else " | GEMINI_API_KEY is not set" if not key else " | GEMINI_API_KEY does not look like an API key"
+
+
+def stop_message(e: ApiError, model: str) -> str:
+    if e.bad_key:
+        return (f"stopped: {e}\n"
+                "Google did not accept the value of GEMINI_API_KEY (wrong, incomplete or expired key) - this request generated nothing.\n"
+                "Set the variable to the key from Google AI Studio and run the same command again.\n"
+                "GEMINI_API_KEY の値が Google に拒否されました。Google AI Studio で発行したキーを設定し直して、同じコマンドをもう一度実行してください。")
+    return f"stopped: {e}\n(check GEMINI_API_KEY, billing - the model has no free tier - and the model id {model})"
+
+
 def call_api(payload: dict, key: str, *, endpoint: str = ENDPOINT, timeout: float = 180.0) -> dict:
     req = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), method="POST", headers={
         "x-goog-api-key": key, "Content-Type": "application/json", "Api-Revision": API_REVISION, "User-Agent": "asset-generator/1.0"})
@@ -245,13 +293,10 @@ def call_api(payload: dict, key: str, *, endpoint: str = ENDPOINT, timeout: floa
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - fixed https endpoint
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", "replace")
-        try:
-            msg = json.loads(body)["error"]["message"]
-        except Exception:  # noqa: BLE001
-            msg = body[:300]
+        msg, reason = error_details(e.read().decode("utf-8", "replace"))
         retry = e.headers.get("Retry-After") if e.headers else None
-        raise ApiError(f"HTTP {e.code}: {msg}", status=e.code, retry_after=float(retry) if retry and retry.isdigit() else None) from None
+        raise ApiError(f"HTTP {e.code}: {msg}", status=e.code, reason=reason,
+                       retry_after=float(retry) if retry and retry.isdigit() else None) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise ApiError(f"network error: {getattr(e, 'reason', e)}") from None
     except json.JSONDecodeError as e:
@@ -574,7 +619,7 @@ def main(argv: list[str] | None = None, transport: Transport | None = None) -> i
             mark = "generate" if it.id in todo_ids else "exists  " if it.path(assets).exists() else "-       "
             ref = "" if it is items[0] or args.no_reference else f"  (ref: {items[0].id})"
             print(f"  {mark}  {it.id + '.png':46s} {it.title}{ref}")
-        print(f"{len(todo)} to generate, {len(skipped)} already there" + ("" if os.environ.get("GEMINI_API_KEY") else " | GEMINI_API_KEY is not set"))
+        print(f"{len(todo)} to generate, {len(skipped)} already there" + key_note())
         return 0
 
     if not todo:
@@ -585,9 +630,9 @@ def main(argv: list[str] | None = None, transport: Transport | None = None) -> i
         return 0
 
     if transport is None:
-        key = os.environ.get("GEMINI_API_KEY", "").strip()
-        if not key:
-            print("GEMINI_API_KEY is not set. Set the environment variable and run again (the key is never written to a file).", file=sys.stderr)
+        key, problem = read_key()
+        if problem:                       # before anything is sent: no request, no traceback, the value is not shown
+            print(problem, file=sys.stderr)
             return 2
 
         def transport(payload: dict) -> dict:
@@ -598,7 +643,7 @@ def main(argv: list[str] | None = None, transport: Transport | None = None) -> i
         ok, failed = generate(items, todo, transport, assets=assets, state=state, state_path=args.state, model=args.model,
                               retries=max(0, args.retries), delay=max(0.0, args.delay), use_reference=not args.no_reference)
     except ApiError as e:
-        print(f"stopped: {e}\n(check GEMINI_API_KEY, billing - the model has no free tier - and the model id {args.model})", file=sys.stderr)
+        print(stop_message(e, args.model), file=sys.stderr)
         write_manifest(items, assets)
         return 2
     icons = compose_icons(assets)

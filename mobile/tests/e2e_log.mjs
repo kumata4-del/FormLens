@@ -2,9 +2,12 @@
 // four tabs, IndexedDB persistence across a reload, set table, rest timer, the
 // AI camera writing a set into the table (synthetic demo), history, backup.
 //   node mobile/tests/e2e_log.mjs <base url> <chrome executable> [screenshot dir | -] [assets]
-// "assets": the server lists generated images in assets/manifest.json (squat, legs,
-// camera-ready and empty-report exist; deadlift is listed but missing) - checks that
-// the images are used and that a missing one falls back to the inline SVG.
+// "assets": the server lists generated images in assets/manifest.json (squat, curl, legs,
+// camera-ready and empty-report exist; deadlift is listed but missing) and anatomy
+// pictures in assets/anatomy/manifest.json (squat: start, peak and thumbnail; bench press:
+// start only; row: start, the peak picture is listed but missing; deadlift: only a peak
+// picture that is listed but missing) - checks that the images are used and that a
+// missing one falls back (other picture / icon / inline SVG).
 //   -> JSON { ok, failed: [...], checks: {...}, errors: [...] }
 // Run by tests/test_mobile_app.py (which serves mobile/ on a local port).
 import { spawn } from "node:child_process";
@@ -53,7 +56,7 @@ try {
     if (d.method === "Runtime.exceptionThrown") errors.push(String(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 400));
     if (d.method === "Log.entryAdded" && d.params.entry.level === "error") {
       const e = d.params.entry;
-      if (withAssets && /deadlift\.png/.test(e.url || "")) return;          // the image that is listed but missing (on purpose)
+      if (withAssets && /\/(deadlift(_peak)?|row_peak)\.png/.test(e.url || "")) return;  // the images that are listed but missing (on purpose)
       if (offlineMode && /ERR_INTERNET_DISCONNECTED|Failed to fetch|network/i.test(e.text || "")) return;
       errors.push(`${e.text} ${e.url || ""}`.slice(0, 300));
     }
@@ -113,29 +116,104 @@ try {
   await shot("02_rm");
   await ev(`q("#sheetClose").click()`);
 
-  // ---- record: picker -> workout ------------------------------------------
+  // ---- record: searchable exercise list -> guide sheet -> workout ----------------
   await ev(`tab("record"); await tick();`);
-  const pick = await ev(`const n = {}; for (const p of qa("#view-record .part").map((b) => b.dataset.part)) { q('#view-record .part[data-part="' + p + '"]').click(); await tick(); n[p] = qa("#view-record .excard").length; }
-    q('#view-record .part[data-part="legs"]').click(); await tick();
-    return { parts: Object.keys(n), total: Object.values(n).reduce((a, b) => a + b, 0), badges: qa("#view-record .excard .badge").length,
-      art: qa("#view-record .excard .pic svg, #view-record .excard .pic img").length, maps: qa("#view-record .part .pic svg, #view-record .part .pic img").length }`);
-  check("picker", pick.parts.length === 6 && pick.total === 36 && pick.maps === 6 && pick.badges >= pick.art && pick.art > 0, JSON.stringify(pick));
+  const pick = await ev(`const n = {}; for (const p of qa("#view-record .pill").map((b) => b.dataset.part)) { q('#view-record .pill[data-part="' + p + '"]').click(); await tick(); n[p] = qa("#view-record .exrow").length; }
+    q('#view-record .pill[data-part="all"]').click(); await tick();
+    return { pills: qa("#view-record .pill").map((b) => b.textContent.trim()), n, on: qa("#view-record .pill.on").map((b) => b.dataset.part).join(), groups: qa("#view-record .exgroup").length,
+      thumbs: qa("#view-record .exrow .thumb > svg, #view-record .exrow .thumb > img").length, muscles: qa("#view-record .exrow .mus").filter((m) => m.textContent.trim()).length,
+      count: q("#view-record [data-count]").textContent, round: getComputedStyle(q("#view-record .exrow .thumb")).borderRadius, thumbBg: getComputedStyle(q("#view-record .exrow .thumb")).backgroundColor }`);
+  const partSum = Object.entries(pick.n).filter(([p]) => p !== "all").reduce((a, [, v]) => a + v, 0);
+  check("picker", pick.pills.join("|") === "All|脚|胸|背中|肩|腕|体幹" && pick.n.all === 36 && partSum === 36 && pick.on === "all" && pick.groups === 6 && pick.thumbs === 36
+    && pick.muscles === 36 && pick.count.startsWith("36 / 36") && pick.round === "50%" && pick.thumbBg === "rgb(11, 13, 18)", JSON.stringify(pick));
   await shot("03_picker");
   if (withAssets) {
-    await until(`q('#view-record .excard[data-ex="squat"] .pic img')?.naturalWidth > 0 && q('#view-record .excard[data-ex="deadlift"] .pic svg')`);
-    const im = await ev(`return { squat: q('#view-record .excard[data-ex="squat"] .pic img')?.naturalWidth > 0, missing: !!q('#view-record .excard[data-ex="deadlift"] .pic svg') && !q('#view-record .excard[data-ex="deadlift"] .pic img'),
-      other: !!q('#view-record .excard[data-ex="lunge"] .pic svg'), legs: !!q('#view-record .part[data-part="legs"] .pic img'), chest: !!q('#view-record .part[data-part="chest"] .pic svg') }`);
-    check("asset_images_with_fallback", im.squat && im.missing && im.other && im.legs && im.chest, JSON.stringify(im));
+    // the thumbnails load lazily: bring the rows with a missing picture into view and let them settle
+    await ev(`for (const k of ["row", "deadlift"]) { q('#view-record .exrow[data-row="' + k + '"]').scrollIntoView({ block: "center" }); await new Promise((r) => setTimeout(r, 400)); }`);
+    await until(`q('#view-record .exrow[data-row="squat"] .thumb img')?.naturalWidth > 0 && q('#view-record .exrow[data-row="deadlift"] .thumb svg') && q('#view-record .exrow[data-row="row"] .thumb img')?.naturalWidth > 0`);
+    const im = await ev(`const src = (k) => q('#view-record .exrow[data-row="' + k + '"] .thumb img')?.getAttribute("src") || ""; const svg = (k) => !!q('#view-record .exrow[data-row="' + k + '"] .thumb svg');
+      const a = { squat: src("squat"), loaded: q('#view-record .exrow[data-row="squat"] .thumb img').naturalWidth > 0, bench: src("bench_press"), icon: src("curl"), next: src("row"),
+        missing: svg("deadlift") && !src("deadlift"), none: svg("lunge") && !src("lunge") }; q("#view-record").scrollTop = 0; scrollTo(0, 0); return a`);
+    // small copy of the anatomy picture -> the picture itself (peak, then start) -> the flat icon -> the pictogram, also when a listed file is missing
+    check("asset_images_with_fallback", im.squat.endsWith("assets/anatomy/thumb/squat.png") && im.loaded && im.bench.endsWith("assets/anatomy/bench_press_start.png")
+      && im.icon.endsWith("assets/exercises/curl.png") && im.next.endsWith("assets/anatomy/row_start.png") && im.missing && im.none, JSON.stringify(im));
   } else {
     check("svg_fallback_without_assets", await ev(`return qa("#view-record img").length === 0`));
   }
 
-  await ev(`q('#view-record .excard[data-ex="squat"]').click(); await tick(); await tick();`);
+  // search (kana / width folded, every word must match) together with the body-part pills
+  const find = await ev(`const inp = q("#view-record [data-q]"), keys = () => qa("#view-record .exrow").map((b) => b.dataset.row);
+    const ask = async (v) => { inp.focus(); inp.value = v; inp.dispatchEvent(new Event("input", { bubbles: true })); await tick(); return keys(); };
+    const a = { kana: await ask("すくわっと"), focus: document.activeElement === inp, groups: qa("#view-record .exgroup").length, muscle: (await ask("大胸筋")).length, en: await ask("curl"),
+      words: await ask("ダンベル　プレス"), none: (await ask("zzz")).length, note: q("#view-record .empty-note")?.textContent };
+    q('#view-record .pill[data-part="chest"]').click(); await tick(); a.inPart = (await ask("スクワット")).length; a.offer = q("#view-record .exlist [data-part]")?.textContent;
+    q("#view-record .exlist [data-part]").click(); await tick(); a.everywhere = keys(); a.part = F.record.part; a.clearShown = !q('#view-record [data-act="clearq"]').hidden;
+    q('#view-record [data-act="clearq"]').click(); await tick(); a.cleared = keys().length; a.q = inp.value; a.clearHidden = q('#view-record [data-act="clearq"]').hidden; inp.blur(); return a`);
+  check("picker_search", find.kana.join() === "squat,bulgarian_squat" && find.focus && find.groups === 0 && find.muscle === 7 && find.en.join() === "curl,hammer_curl,incline_curl"
+    && find.words.join() === "dumbbell_press" && find.none === 0 && find.note.includes("該当する種目がありません") && find.inPart === 0 && find.offer.includes("2 件")
+    && find.everywhere.join() === "squat,bulgarian_squat" && find.part === "all" && find.clearShown && find.cleared === 36 && find.q === "" && find.clearHidden, JSON.stringify(find));
+
+  // a tap on a row opens the black guide sheet of that exercise
+  await ev(`window.__g0 = performance.now(); q('#view-record .exrow[data-row="squat"]').click(); await tick();`);
+  const sh = await ev(`const d = q("#sheet"), b = q("#sheetBody"); return { open: d.open, dark: d.classList.contains("anat"), bg: getComputedStyle(d).backgroundColor, title: q("#sheetTitle").textContent,
+    weight: getComputedStyle(q("#sheetTitle")).fontWeight, close: q("#sheetClose").getAttribute("aria-label"), muscles: qa(".mchip", b).map((m) => m.textContent).join("・"),
+    howTo: q("details.howto summary b", b)?.textContent, howToOpen: q("details.howto", b)?.open, btn: q('[data-act="record"]', b)?.textContent.trim(),
+    frames: qa(".vstage img.fr", b).length, none: !!q(".vstage.none svg, .vstage.none img", b) }`);
+  check("exercise_sheet", sh.open && sh.dark && sh.bg === "rgb(11, 13, 18)" && sh.title === "スクワット" && Number(sh.weight) >= 800 && sh.close === "閉じる" && sh.muscles === "大腿四頭筋・大臀筋"
+    && sh.howTo === "HOW TO" && sh.howToOpen === false && sh.btn === "この種目を記録・撮影する", JSON.stringify(sh));
+  if (withAssets) {
+    // form-guide viewer: start <-> peak cross-fade about every 1.5 s, pause, < > by hand
+    const v0 = await ev(`const b = q("#sheetBody"); return { on: qa("img.fr", b).map((im) => im.classList.contains("on")).join(), pose: q("[data-pose]", b).textContent, alts: qa("img.fr", b).map((im) => im.alt).join("|"),
+      src: qa("img.fr", b).map((im) => im.getAttribute("src")).join("|"), nav: qa(".vnav", b).map((n) => n.getAttribute("aria-label")).join("|"), toggle: q('[data-v="toggle"]', b).getAttribute("aria-label"),
+      fade: getComputedStyle(q("img.fr", b)).transitionProperty + " " + getComputedStyle(q("img.fr", b)).transitionDuration, stacked: getComputedStyle(q("img.fr", b)).position }`);
+    const flipMs = await ev(`const peak = () => qa("#sheetBody img.fr")[1]; while (!peak().classList.contains("on") && performance.now() - __g0 < 5000) await new Promise((r) => setTimeout(r, 20)); return Math.round(performance.now() - __g0)`);
+    await shot("03b_guide");
+    const v1 = await ev(`const b = q("#sheetBody"), at = () => qa("img.fr", b).findIndex((im) => im.classList.contains("on")), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const a = { pose: q("[data-pose]", b).textContent, peak: q("[data-pose]", b).classList.contains("peak"), dots: qa(".vdots i", b).map((d) => d.classList.contains("on")).join(), one: qa("img.fr.on", b).length };
+      q('[data-v="toggle"]', b).click(); await tick(); a.paused = q('[data-v="toggle"]', b).getAttribute("aria-label"); const held = at(); await wait(1900); a.held = at() === held;
+      q('[data-v="next"]', b).click(); await tick(); a.next = at(); q('[data-v="next"]', b).click(); await tick(); a.wrap = at(); q('[data-v="prev"]', b).click(); await tick(); a.prev = at();
+      await wait(1900); a.manualStays = at() === a.prev; a.stillPaused = q('[data-v="toggle"]', b).getAttribute("aria-label");
+      q('[data-v="toggle"]', b).click(); await tick(); a.playing = q('[data-v="toggle"]', b).getAttribute("aria-label"); const from = at(); await wait(1900); a.resumed = at() !== from; return a`);
+    check("guide_viewer", v0.on === "true,false" && v0.pose === "START開始姿勢" && v0.alts === "スクワット 開始姿勢|スクワット ボトム姿勢" && v0.src === "assets/anatomy/squat_start.png|assets/anatomy/squat_peak.png"
+      && v0.nav === "前の姿勢|次の姿勢" && v0.toggle === "一時停止" && v0.fade.startsWith("opacity 0.4") && v0.stacked === "absolute" && flipMs >= 1400 && flipMs <= 2400
+      && v1.pose === "BOTTOMボトム姿勢" && v1.peak && v1.dots === "false,true" && v1.one === 1 && v1.paused === "再生" && v1.held && v1.next === 0 && v1.wrap === 1 && v1.prev === 0
+      && v1.manualStays && v1.stillPaused === "再生" && v1.playing === "一時停止" && v1.resumed, JSON.stringify({ v0, flipMs, v1 }));
+    // one picture only, a listed picture that is missing, no picture at all: never a broken image
+    const look = async (key) => {
+      await ev(`q("#sheetClose").click(); await tick(); q('#view-record .exrow[data-row="${key}"]').click(); await tick();`);
+      await sleep(700);
+      return ev(`const b = q("#sheetBody"); return { frames: qa("img.fr", b).length, controls: qa(".vnav, .vbar", b).length, pose: q("[data-pose]", b)?.textContent || "", none: !!q(".vstage.none svg", b), note: q(".vstage.none small", b)?.textContent || "",
+        src: qa("img.fr", b).map((im) => im.getAttribute("src")).join("|"), on: qa("img.fr.on", b).length }`);
+    };
+    const single = await look("bench_press"), broken = await look("row"), gone = await look("deadlift"), bare = await look("lunge");
+    check("guide_frames_fallback", single.frames === 1 && single.controls === 0 && single.pose === "START開始姿勢" && broken.frames === 1 && broken.controls === 0 && !broken.none
+      && gone.frames === 0 && gone.none && bare.frames === 0 && bare.none && bare.note.includes("まだ生成されていません"), JSON.stringify({ single, broken, gone, bare }));
+    // a hold (isometric exercise): its hold picture alone, no arrows, no play bar - the listed set-up picture is not part of the guide
+    const hold = await look("side_plank");
+    await sleep(1900);
+    const later = await ev(`const b = q("#sheetBody"); return qa("img.fr", b).length + "|" + qa("img.fr.on", b).length + "|" + (q("[data-pose]", b)?.textContent || "")`);
+    check("guide_hold_is_one_still_picture", hold.frames === 1 && hold.on === 1 && hold.controls === 0 && hold.pose === "HOLD保持姿勢" && hold.src === "assets/anatomy/side_plank_peak.png"
+      && later === "1|1|HOLD保持姿勢", JSON.stringify({ hold, later }));
+    await ev(`q("#sheetClose").click(); await tick(); q('#view-record .exrow[data-row="squat"]').click(); await tick();`);
+  } else {
+    check("guide_without_images", sh.frames === 0 && sh.none, JSON.stringify(sh));
+  }
+  // HOW TO folds out: form points, breathing, common mistakes
+  const how = await ev(`const d = q("#sheetBody details.howto"); q("summary", d).click(); await tick();
+    return { open: d.open, heads: qa("h3", d).map((h) => h.textContent).join("|"), points: qa("ol li", d).length, ng: qa("ul li", d).length, breathing: q("p", d).textContent, first: q("ol li", d).textContent }`);
+  check("guide_how_to", how.open && how.heads === "フォームのポイント|呼吸|NG例" && how.points === 3 && how.ng === 3 && how.breathing.includes("吸") && how.first.includes("ミッドフット"), JSON.stringify(how));
+  await shot("03c_guide_how_to");
+  // 「この種目を記録・撮影する」 -> the workout screen of that exercise
+  await ev(`q('#sheetBody [data-act="record"]').click(); await tick(); await tick();`);
   await until(`rows().length === 1`);
   await ev(`type(q('[data-f="weight"]', rows()[0]), "60"); type(q('[data-f="reps"]', rows()[0]), "8"); await tick();`);
   const r1 = await ev(`return { e1: q("[data-e1]", rows()[0]).textContent, done: rows()[0].classList.contains("done"), pr: q("[data-pr]").textContent, cta: q("[data-cta-set]").textContent,
     head: q("#view-record .whead h1").textContent }`);
   check("set_row_e1rm", r1.e1 === "76.0" && r1.done && r1.pr.includes("60 kg") && r1.pr.includes("76.0"), JSON.stringify(r1));
+  // the thumbnail in the workout header opens the same guide (without the button that leads here)
+  const wg = await ev(`q('#view-record .whead [data-act="guide"]').click(); await tick(); const a = { open: q("#sheet").open, title: q("#sheetTitle").textContent, viewer: !!q("#sheetBody .vstage"),
+    howTo: q("#sheetBody details.howto")?.open, btn: !!q('#sheetBody [data-act="record"]') }; q("#sheetClose").click(); await tick(); a.closed = !q("#sheet").open; a.stay = F.record.exercise === "squat" && rows().length === 1; return a`);
+  check("guide_from_workout", wg.open && wg.title === "スクワット" && wg.viewer && wg.howTo === true && !wg.btn && wg.closed && wg.stay, JSON.stringify(wg));
   // new row inherits the weight; +2.5 kg fine adjustment; copy a row; delete a row
   await ev(`q('#view-record [data-act="add"]').click(); await tick(); await tick();`);
   await until(`rows().length === 2`);
@@ -333,7 +411,8 @@ try {
   // ---- offline shell: the service worker precached the entire app --------------------
   const sw = await ev(`if (!("serviceWorker" in navigator)) return { skip: true }; const reg = await navigator.serviceWorker.ready; const keys = await caches.keys();
     const c = await caches.open(keys.find((k) => k.startsWith("formlens-shell-"))); const urls = (await c.keys()).map((r) => new URL(r.url).pathname);
-    return { active: !!reg.active, n: urls.length, has: ["/js/ui/record.js", "/js/data/store.js", "/js/capture.js", "/js/engine/context.js", "/js/exercises/legs_squat.js", "/assets/icons/icon-192.png"].every((u) => urls.some((x) => x.endsWith(u))) }`);
+    return { active: !!reg.active, n: urls.length, has: ["/js/ui/record.js", "/js/ui/guide.js", "/js/data/guide.js", "/js/data/store.js", "/js/capture.js", "/js/engine/context.js", "/js/exercises/legs_squat.js",
+      "/assets/icons/icon-192.png", "/assets/anatomy/manifest.json"].every((u) => urls.some((x) => x.endsWith(u))) }`);
   check("service_worker_precache", sw.skip || (sw.active && sw.has && sw.n >= 75), JSON.stringify(sw));
   // ---- true offline reload (Network disconnected via CDP) ----------------------------
   if (sw.skip) {
@@ -343,8 +422,8 @@ try {
     await send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     try {
       await open(base);
-      const off = await ev(`tab("record"); await tick(); return { sets: F.store.sets.length, parts: qa("#view-record .part").length, cards: qa("#view-record .excard").length }`);
-      check("offline_reload", off.sets === home.sets && off.parts === 6 && off.cards > 0, JSON.stringify(off));
+      const off = await ev(`F.go("record", { exercise: null }); await tick(); return { sets: F.store.sets.length, pills: qa("#view-record .pill").length, rows: qa("#view-record .exrow").length }`);
+      check("offline_reload", off.sets === home.sets && off.pills === 7 && off.rows === 36, JSON.stringify(off));
     } finally {
       await send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
       offlineMode = false;

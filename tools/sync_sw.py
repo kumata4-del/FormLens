@@ -31,8 +31,10 @@ def collect_precache() -> list[str]:
         if p.is_file()
     )
     entries.extend(js_files)
-    if (MOBILE / "assets" / "manifest.json").is_file():
-        entries.append("./assets/manifest.json")
+    # the lists of generated images (the images themselves are cached when they are first shown)
+    for manifest in ("assets/manifest.json", "assets/anatomy/manifest.json"):
+        if (MOBILE / manifest).is_file():
+            entries.append(f"./{manifest}")
     icons_dir = MOBILE / "assets" / "icons"
     if icons_dir.is_dir():
         entries.extend(

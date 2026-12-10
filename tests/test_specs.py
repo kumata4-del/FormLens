@@ -170,6 +170,36 @@ def test_js_registry_is_built_from_spec(js_registry):
     assert js_registry["camera_labels"] == SPEC["camera_labels"]
 
 
+def test_every_exercise_names_its_target_muscles_and_how_to():
+    # read by the exercise guide (mobile sheet, PC dialog) and by scripts/generate_anatomy_nb3.py
+    muscles = SPEC["muscles"]
+    assert specs.muscles() == muscles and len(muscles) >= 15
+    assert all(k == k.lower() and v.strip() for k, v in muscles.items())
+    used = set()
+    for key in KEYS:
+        sp, cls = SPEC["exercises"][key], REGISTRY[key]
+        names = sp["primary_muscles"]
+        assert 1 <= len(names) <= 3 and len(set(names)) == len(names) and set(names) <= set(muscles), key
+        how = sp["how_to"]
+        assert set(how) == {"points", "breathing", "ng"}, key
+        assert len(how["points"]) == 3 and len(how["ng"]) == 3 and how["breathing"].strip(), key
+        assert all(isinstance(t, str) and 4 <= len(t.strip()) <= 60 for t in how["points"] + how["ng"] + [how["breathing"]]), key
+        info = cls.info()
+        assert info["primary_muscles"] == names and info["muscles_ja"] == [muscles[m] for m in names], key
+        assert info["how_to"] == how and info["first_phase"] == cls.first_phase, key
+        used |= set(names)
+    assert used == set(muscles)          # no muscle name without an exercise
+
+
+def test_js_guide_fields_equal_spec(js_registry):
+    assert js_registry["muscles"] == SPEC["muscles"]
+    for key in KEYS:
+        js, sp = js_registry["exercises"][key], SPEC["exercises"][key]
+        assert js["primary_muscles"] == sp["primary_muscles"], key
+        assert js["muscles_ja"] == [SPEC["muscles"][m] for m in sp["primary_muscles"]], key
+        assert js["how_to"] == sp["how_to"], key
+
+
 @pytest.mark.parametrize("key", KEYS)
 def test_js_declarations_equal_spec_and_python(key, js_registry):
     js = js_registry["exercises"][key]

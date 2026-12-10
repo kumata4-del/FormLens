@@ -1,16 +1,19 @@
-// Record tab: exercise picker (body-part maps + exercise cards) and the workout
-// screen of one exercise (PR, rest timer, last record, set table, AI camera).
+// Record tab: exercise list (search, body-part pills, round anatomy thumbnails;
+// a tap opens the exercise's guide sheet) and the workout screen of one exercise
+// (PR, rest timer, last record, set table, AI camera).
 import { ctx, esc, EX, EXS, PARTS, BODY_PARTS, CAMERA_JA, nameOf, settings, saveSettings, sheet, toast, tone } from "../core.js";
+import { ALL, filterExercises, partShort } from "../data/guide.js";
 import { STEP, addDays, agoLabel, counted, dateKey, e1rm, fmtDay, fmtDayLong, fmtWeight, fromUnit, isDone, lastSession, parseNum, prOf,
   rowFromResult, rowsOf, toUnit } from "../data/stats.js";
-import { exerciseArt, partArt } from "./art.js";
+import { exerciseThumb } from "./art.js";
+import { openGuide } from "./guide.js";
 import { openReport, scoreText, setText } from "./sheets.js";
 import { paintTimer, resetRest, startRest, timerCardHTML, wireTimerCard } from "./timerui.js";
 import { captureSettingsHTML, wireSettings } from "./settings.js";
 import { openCapture, captureSettingsChanged } from "../capture.js";
 
-// what the tab shows: exercise == null -> picker, otherwise that exercise's workout
-const st = { exercise: null, part: PARTS[0], date: dateKey(), pinned: false, activeId: null };
+// what the tab shows: exercise == null -> exercise list (filtered by part / query), otherwise that exercise's workout
+const st = { exercise: null, part: ALL, query: "", date: dateKey(), pinned: false, activeId: null };
 let creating = false;
 
 const blankRow = (s) => !isDone(s) && s.weightKg == null && !s.targetReps && !s.memo;
@@ -27,7 +30,6 @@ export function showRecord(opts = {}) {
   if ("date" in opts) { st.date = opts.date && opts.date <= today ? opts.date : today; st.pinned = st.date !== today; }
   else if (!st.pinned) st.date = today;
   if ("exercise" in opts) st.exercise = EX.has(opts.exercise) ? opts.exercise : null;
-  if (st.exercise) st.part = EX.get(st.exercise).bodyPart;
   if (was.exercise !== st.exercise || was.date !== st.date) {
     st.activeId = null;
     dropBlank(was.exercise, was.date);
@@ -36,8 +38,8 @@ export function showRecord(opts = {}) {
 }
 export function restoreRecord() {
   const ui = ctx.store.get("ui", null);
-  if (ui && PARTS.includes(ui.part)) st.part = ui.part;
-  if (ui && EX.has(ui.exercise)) { st.exercise = ui.exercise; st.part = EX.get(ui.exercise).bodyPart; }
+  if (ui && (ui.part === ALL || PARTS.includes(ui.part))) st.part = ui.part;
+  if (ui && EX.has(ui.exercise)) st.exercise = ui.exercise;
 }
 export const recordState = st;
 
@@ -46,36 +48,79 @@ export function renderRecord(root) {
 }
 
 // ---------------------------------------------------------------------------
-// exercise picker
+// exercise list
 // ---------------------------------------------------------------------------
+const LIST_ICON = {
+  search: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+  clear: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  cam: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3.2L9 5h6l1.8 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>`,
+  chev: `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6 15.5 12l-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+};
+
+/** rows of the exercises that pass the pill and the search box (grouped by body part when nothing is filtered) */
+function listHTML() {
+  const sets = ctx.store.sets, today = dateKey();
+  const found = filterExercises(EXS, { part: st.part, query: st.query });
+  if (!found.length) {
+    const elsewhere = st.part === ALL ? 0 : filterExercises(EXS, { query: st.query }).length;
+    return `<p class="empty-note">該当する種目がありません</p>`
+      + (elsewhere ? `<button class="ghost more" type="button" data-part="${ALL}">すべての部位で探す（${elsewhere} 件）</button>` : "");
+  }
+  const done = new Set(sets.filter((s) => s.date === st.date && isDone(s)).map((s) => s.exercise));
+  const grouped = st.part === ALL && !st.query.trim();
+  let html = "", part = "";
+  for (const e of found) {
+    if (grouped && e.bodyPart !== part) {
+      part = e.bodyPart;
+      html += `<h3 class="exgroup">${esc(BODY_PARTS[part])}<span>${EXS.filter((x) => x.bodyPart === part).length}</span></h3>`;
+    }
+    const last = lastSession(sets, e.key, addDays(today, 1));
+    const best = last ? last.sets.reduce((a, s) => ((s.weightKg ?? 0) > (a.weightKg ?? 0) ? s : a), last.sets[0]) : null;
+    html += `<button class="exrow${done.has(e.key) ? " done" : ""}" type="button" data-row="${e.key}">
+      <span class="thumb">${exerciseThumb(e.key)}</span>
+      <span class="tx"><b>${esc(e.nameJa)}${e.mode === "isometric" ? `<span class="badge amber">保持</span>` : ""}</b>
+        <span class="mus">${esc(e.musclesJa.join("・"))}</span>
+        <small>${LIST_ICON.cam}${esc(e.cameraAngle.map((c) => CAMERA_JA[c] || c).join("・"))}<i></i>${last ? `${esc(setText(best))}・${agoLabel(last.date, today)}` : "記録なし"}</small></span>
+      ${LIST_ICON.chev}</button>`;
+  }
+  return html;
+}
+
 function picker(root) {
   const sets = ctx.store.sets, today = dateKey();
   const dayEx = [...new Set(sets.filter((s) => s.date === st.date && isDone(s)).map((s) => s.exercise))];
-  const cards = EXS.filter((e) => e.bodyPart === st.part).map((e) => {
-    const last = lastSession(sets, e.key, addDays(today, 1));
-    const best = last ? last.sets.reduce((a, s) => ((s.weightKg ?? 0) > (a.weightKg ?? 0) ? s : a), last.sets[0]) : null;
-    return `<button class="excard${dayEx.includes(e.key) ? " done" : ""}" type="button" data-ex="${e.key}">
-      <span class="pic">${exerciseArt(e.key)}</span><b>${esc(e.nameJa)}</b>
-      <span class="badges">${e.cameraAngle.map((c) => `<span class="badge teal">${CAMERA_JA[c] || c}</span>`).join("")}${e.mode === "isometric" ? `<span class="badge amber">保持</span>` : ""}</span>
-      <small>${last ? `${esc(setText(best))}・${agoLabel(last.date, today)}` : "記録なし"}</small></button>`;
-  }).join("");
+  const pill = (p, label) => `<button class="pill${p === st.part ? " on" : ""}" type="button" role="tab" aria-selected="${p === st.part}" data-part="${p}">${esc(label)}</button>`;
   root.innerHTML = `
     <header class="vhead"><div><h1>記録・撮影</h1><p>${st.date === today ? "種目を選んでセットを記録。AIカメラでフォームも自動記録。" : `${fmtDayLong(st.date)} の記録を編集中`}</p></div>
       ${st.date === today ? "" : `<button class="ghost small" type="button" data-act="today">今日に戻る</button>`}</header>
     ${dayEx.length ? `<section class="card"><h2 class="ttl">${st.date === today ? "今日" : fmtDay(st.date)}のメニュー<span class="meta">タップで続きから</span></h2>
       <div class="chips">${dayEx.map((k) => `<button class="chip" type="button" data-ex="${esc(k)}">${esc(nameOf(k))}<small>${rowsOf(sets, k, st.date).filter(isDone).length}</small></button>`).join("")}</div></section>` : ""}
-    <div class="parts" role="tablist" aria-label="部位">${PARTS.map((p) => `<button class="part${p === st.part ? " on" : ""}" type="button" role="tab" aria-selected="${p === st.part}" data-part="${p}">
-      <span class="pic">${partArt(p)}</span><b>${BODY_PARTS[p]}</b><small>${EXS.filter((e) => e.bodyPart === p).length} 種目</small></button>`).join("")}</div>
-    <h2 class="ttl">${BODY_PARTS[st.part]}の種目<span class="meta">バッジ = 推奨カメラアングル</span></h2>
-    <div class="exgrid">${cards}</div>`;
+    <div class="exfind">
+      <label class="search">${LIST_ICON.search}<input type="search" data-q value="${esc(st.query)}" placeholder="種目名・筋肉名で検索" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="種目を検索">
+        <button type="button" data-act="clearq" aria-label="検索語を消す"${st.query ? "" : " hidden"}>${LIST_ICON.clear}</button></label>
+      <div class="pills" role="tablist" aria-label="部位">${pill(ALL, "All")}${PARTS.map((p) => pill(p, partShort(BODY_PARTS[p]))).join("")}</div>
+    </div>
+    <h2 class="ttl">種目<span class="meta" data-count></span></h2>
+    <div class="exlist" data-list></div>`;
+  /** the search box keeps its focus: only the rows, the pills and the counter change */
+  const paint = () => {
+    root.querySelector("[data-list]").innerHTML = listHTML();
+    for (const b of root.querySelectorAll(".pill")) { b.classList.toggle("on", b.dataset.part === st.part); b.setAttribute("aria-selected", String(b.dataset.part === st.part)); }
+    root.querySelector("[data-count]").textContent = `${root.querySelectorAll(".exrow").length} / ${EXS.length} 種目`;
+    root.querySelector('[data-act="clearq"]').hidden = !st.query;
+  };
+  paint();
   root.onclick = (ev) => {
     const b = ev.target.closest("button");
     if (!b) return;
-    if (b.dataset.part) { st.part = b.dataset.part; ctx.store.set("ui", { exercise: null, part: st.part }).catch(() => {}); picker(root); }
+    if (b.dataset.part) { st.part = b.dataset.part; ctx.store.set("ui", { exercise: null, part: st.part }).catch(() => {}); paint(); }
+    else if (b.dataset.row) openGuide(b.dataset.row, { onRecord: (key) => ctx.go("record", { exercise: key, date: st.date }) });
     else if (b.dataset.ex) ctx.go("record", { exercise: b.dataset.ex, date: st.date });
     else if (b.dataset.act === "today") ctx.go("record", { exercise: null, date: null });
+    else if (b.dataset.act === "clearq") { st.query = ""; const q = root.querySelector("[data-q]"); q.value = ""; paint(); q.focus(); }
   };
-  root.oninput = root.onchange = null;
+  root.oninput = (ev) => { if (ev.target.dataset && "q" in ev.target.dataset) { st.query = ev.target.value; paint(); } };
+  root.onchange = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -160,7 +205,7 @@ function workout(root) {
   root.innerHTML = `
     <header class="whead">
       <button class="iconbtn" type="button" data-act="back" aria-label="種目一覧に戻る">${ICON.back}</button>
-      <span class="pic">${exerciseArt(ex.key)}</span>
+      <button class="pic thumb" type="button" data-act="guide" aria-label="フォームガイドを開く">${exerciseThumb(ex.key)}</button>
       <div><h1>${esc(ex.nameJa)}</h1><p>${esc(ex.bodyPartJa)}・推奨アングル ${esc(ex.cameraAngle.map((c) => CAMERA_JA[c] || c).join(" / "))}${st.date === today ? "" : `・<b>${fmtDay(st.date)} の記録</b>`}</p></div>
       <div class="seg mini" role="group" aria-label="重量の単位">${["kg", "lbs"].map((u) => `<button type="button" data-unit="${u}" class="${u === unit ? "on" : ""}" aria-pressed="${u === unit}">${u}</button>`).join("")}</div>
     </header>
@@ -215,6 +260,7 @@ function workout(root) {
     else if (act === "copylast") copyLast(root);
     else if (act === "history") ctx.go("history", { exercise: ex.key });
     else if (act === "camera") startCapture();
+    else if (act === "guide") openGuide(ex.key);
     else if (!s) return;
     else if (act === "inc" || act === "dec") {
       const inp = li.querySelector('[data-f="weight"]');

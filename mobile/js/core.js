@@ -67,7 +67,7 @@ export function toast(msg, ms = 2600) {
 let sheetClosed = null;
 export const sheet = {
   /** html: sheet content. Returns the body element (wire its controls there). */
-  open(title, html, { onClose = null, wide = false } = {}) {
+  open(title, html, { onClose = null, wide = false, dark = false } = {}) {
     const dlg = $("sheet");
     if (dlg.open) dlg.close();
     $("sheetTitle").textContent = title;
@@ -75,6 +75,7 @@ export const sheet = {
     const inner = Object.assign(document.createElement("div"), { className: "sheet-in", innerHTML: html });
     $("sheetBody").replaceChildren(inner);
     dlg.classList.toggle("wide", wide);
+    dlg.classList.toggle("anat", dark);      // black sheet of the exercise guide (ui/guide.js)
     sheetClosed = onClose;
     dlg.showModal();
     $("sheetBody").scrollTop = 0;

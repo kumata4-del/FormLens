@@ -24,6 +24,8 @@ from ..exercises import REGISTRY, list_exercises
 
 RUNS = Path(os.environ.get("FORMLENS_RUNS", Path.cwd() / "runs"))
 STATIC = Path(__file__).parent / "static"
+# anatomy form-guide pictures made by scripts/generate_anatomy_nb3.py (the folder the mobile PWA uses too)
+ANATOMY = Path(os.environ.get("FORMLENS_ANATOMY", Path(__file__).resolve().parents[2] / "mobile" / "assets" / "anatomy"))
 ALLOWED = {"hud.mp4", "report.html", "report.pdf", "analysis.json"}
 ALLOWED_SEGMENTS = frozenset({"shank", "thigh", "trunk", "upper_arm", "forearm"})
 MAX_UPLOAD_BYTES = int(os.environ.get("FORMLENS_MAX_UPLOAD_MB", "500")) * 1024 * 1024
@@ -140,6 +142,30 @@ def index() -> str:
 @app.get("/api/exercises")
 def exercises() -> list:
     return list_exercises()
+
+
+def _anatomy_names() -> list[str]:
+    """Every picture the exercise guide may ask for (nothing else under ANATOMY is served).
+    An isometric exercise has one picture, its hold: nothing moves, so there is no start picture."""
+    return [name for key, ex in REGISTRY.items()
+            for name in (*(() if ex.mode == "isometric" else (f"{key}_start.png",)), f"{key}_peak.png", f"thumb/{key}.png")]
+
+
+@app.get("/api/anatomy")
+def anatomy() -> dict:
+    """The form-guide pictures that have been generated so far."""
+    return {"files": sorted(name for name in _anatomy_names() if (ANATOMY / name).is_file())}
+
+
+@app.get("/assets/anatomy/{name:path}")
+def anatomy_file(name: str):
+    if name not in _anatomy_names():
+        raise HTTPException(404)
+    path = ANATOMY / name
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/png",
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=3600"})
 
 
 @app.post("/api/analyze")

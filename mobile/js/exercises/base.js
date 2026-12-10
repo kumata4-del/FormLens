@@ -20,6 +20,7 @@ export const REGISTRY = {};
 // every declarative value. Code supplies only the measuring functions.
 export const BODY_PARTS = SPECS.body_parts;
 export const CAMERA_LABELS = SPECS.camera_labels;
+export const MUSCLES = SPECS.muscles || {};       // muscle key -> Japanese name
 
 export function inRange(v, rng) {
   if (rng == null || v == null || !Number.isFinite(v)) return true;
@@ -104,6 +105,8 @@ export class RepTag {
 const DEFAULTS = {
   key: "", name: "", nameJa: "", bodyPart: "", order: 99, mode: "rep_based", cameraAngle: ["side"],
   descriptionJa: "", variants: [], repTags: [], trackedMetrics: [], contourChecks: [], scoringRules: [],
+  primaryMuscles: [],        // form guide: keys of the spec's "muscles" table
+  howTo: null,               // form guide: {points: [...], breathing: "...", ng: [...]}
   firstPhase: "eccentric", minRomFrac: 0.35, minRepS: 0.7, minRom: 0, velocityPoint: "wrist",
   velocityAxis: "vertical", windowS: 5.0, ghostRoot: "ankle", ghostKeyframes: [], ghostViews: ["side", "oblique"],
   ghostBothSides: true,      // false: asymmetric lifts (split stance) keep one chain
@@ -217,7 +220,8 @@ const METHODS = {
     return { key: this.key, name: this.name, nameJa: this.nameJa, bodyPart: this.bodyPart,
       bodyPartJa: BODY_PARTS[this.bodyPart] || "", mode: this.mode, cameraAngle: [...this.cameraAngle],
       cameraJa: this.cameraAngle.map((c) => CAMERA_LABELS[c] || c).join("/"),
-      variants: this.variants.map((v) => v.labelJa), description: this.descriptionJa };
+      variants: this.variants.map((v) => v.labelJa), description: this.descriptionJa, firstPhase: this.firstPhase,
+      primaryMuscles: [...this.primaryMuscles], musclesJa: this.primaryMuscles.map((m) => MUSCLES[m] || m), howTo: this.howTo };
   },
 };
 
@@ -232,6 +236,8 @@ const SIMPLE = { name: "name", name_ja: "nameJa", body_part: "bodyPart", order: 
 function applySpec(ex, sp) {
   for (const [k, js] of Object.entries(SIMPLE)) if (k in sp) ex[js] = sp[k];
   if (sp.camera_angle) ex.cameraAngle = [...sp.camera_angle];
+  ex.primaryMuscles = [...(sp.primary_muscles || [])];
+  ex.howTo = sp.how_to || null;
   const byKey = (arr) => Object.fromEntries((arr || []).map((x) => [x.key, x]));
   const inM = byKey(ex.trackedMetrics), inR = byKey(ex.scoringRules), inV = byKey(ex.variants), inT = byKey(ex.repTags);
   ex._inline = { metrics: inM, rules: inR, variants: inV };   // legacy inline declarations (tests compare them to the spec)
